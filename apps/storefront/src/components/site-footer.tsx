@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { getFeaturedCategories } from "@/lib/catalog";
 
-export function SiteFooter() {
-  const cats = getFeaturedCategories(6);
+export async function SiteFooter() {
+  const cats = await getFeaturedCategories(6);
   return (
     <footer className="mt-20 border-t border-sand bg-parchment">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-4">

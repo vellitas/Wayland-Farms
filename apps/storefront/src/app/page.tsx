@@ -2,9 +2,13 @@ import Link from "next/link";
 import { getFeaturedCategories, getFeaturedProducts } from "@/lib/catalog";
 import { ProductCard } from "@/components/product-card";
 
-export default function HomePage() {
-  const categories = getFeaturedCategories(8);
-  const featured = getFeaturedProducts(8);
+export const revalidate = 300;
+
+export default async function HomePage() {
+  const [categories, featured] = await Promise.all([
+    getFeaturedCategories(8),
+    getFeaturedProducts(8),
+  ]);
 
   return (
     <>

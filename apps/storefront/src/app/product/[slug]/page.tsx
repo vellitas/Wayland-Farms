@@ -17,7 +17,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const p = getProductBySlug(slug);
+  const p = await getProductBySlug(slug);
   if (!p) return { title: "Product" };
   return { title: p.name, description: excerpt(p.description) };
 }
@@ -28,13 +28,15 @@ export default async function ProductPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
+  const product = await getProductBySlug(slug);
   if (!product) notFound();
 
-  const categories = getCategories();
+  const categories = await getCategories();
   const primaryCat = categories.find((c) => product.categoryIds.includes(c.id));
   const related = primaryCat
-    ? getProductsInCategory(primaryCat.id).filter((p) => p.id !== product.id).slice(0, 4)
+    ? (await getProductsInCategory(primaryCat.id))
+        .filter((p) => p.id !== product.id)
+        .slice(0, 4)
     : [];
 
   const specs: { label: string; value: string }[] = [

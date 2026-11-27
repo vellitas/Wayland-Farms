@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { getCategoryTree } from "@/lib/catalog";
 
-export function SiteHeader() {
-  const tree = getCategoryTree();
+export async function SiteHeader() {
+  const tree = await getCategoryTree();
   const topLevel = tree.map((t) => t.parent).filter((c) => c.productCount > 0);
 
   return (

@@ -3,9 +3,10 @@ import type { Metadata } from "next";
 import { getCategoryTree } from "@/lib/catalog";
 
 export const metadata: Metadata = { title: "Shop all seeds" };
+export const revalidate = 300;
 
-export default function ShopIndexPage() {
-  const tree = getCategoryTree();
+export default async function ShopIndexPage() {
+  const tree = await getCategoryTree();
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12">

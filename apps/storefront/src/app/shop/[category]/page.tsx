@@ -17,7 +17,7 @@ export async function generateMetadata({
   params: Promise<{ category: string }>;
 }): Promise<Metadata> {
   const { category } = await params;
-  const cat = getCategoryBySlug(category);
+  const cat = await getCategoryBySlug(category);
   return { title: cat ? cat.name : "Shop" };
 }
 
@@ -41,12 +41,14 @@ export default async function CategoryPage({
 }) {
   const { category } = await params;
   const sp = await searchParams;
-  const cat = getCategoryBySlug(category);
+  const cat = await getCategoryBySlug(category);
   if (!cat) notFound();
 
   const query = parseQuery(sp);
-  const products = getProductsInCategory(cat.id, query);
-  const facets = getCategoryFacets(cat.id);
+  const [products, facets] = await Promise.all([
+    getProductsInCategory(cat.id, query),
+    getCategoryFacets(cat.id),
+  ]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">

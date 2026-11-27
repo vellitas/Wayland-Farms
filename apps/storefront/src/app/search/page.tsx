@@ -10,7 +10,7 @@ export default async function SearchPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const { q = "" } = await searchParams;
-  const results = searchProducts(q, 48);
+  const results = await searchProducts(q, 48);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12">

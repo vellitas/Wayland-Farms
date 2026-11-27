@@ -1,121 +1,48 @@
 /**
- * Catalog data source.
+ * Catalog data source — backed by Supabase (Postgres) via Drizzle.
  *
- * TODAY: reads the Ecwid migration snapshot (data/ecwid-export/<latest>/) so the
- * storefront runs against real data before the database is wired up.
- *
- * LATER: replace the body of these functions with Drizzle queries against
- * Supabase. The exported function signatures are the contract — pages don't
- * change when the backing store does.
+ * The exported function signatures are the contract the pages depend on; the
+ * backing store lives entirely behind them. (Previously read the Ecwid snapshot
+ * JSON; now queries the database the catalog was migrated into.)
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { and, asc, db, eq, ilike, or, schema, sql } from "@wayland/db";
 import type { Category, MaturityBucket, Product, ProductQuery } from "./types";
 
-// ---- snapshot loading -----------------------------------------------------
+const { products, categories, productCategories } = schema;
 
-function findSnapshotDir(): string | null {
-  // Walk up from cwd looking for data/ecwid-export, then pick the newest stamp.
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) {
-    const candidate = join(dir, "data", "ecwid-export");
-    if (existsSync(candidate)) {
-      const stamps = readdirSync(candidate, { withFileTypes: true })
-        .filter((d) => d.isDirectory())
-        .map((d) => d.name)
-        .sort();
-      const latest = stamps.at(-1);
-      if (latest) return join(candidate, latest);
-    }
-    dir = dirname(dir);
-  }
-  return null;
-}
+// ---- row → domain mapping -------------------------------------------------
 
-function slugify(s: string): string {
-  return s
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
-}
-
-type RawCategory = { id: number; parentId?: number; name: string; productCount?: number };
-type RawProduct = {
-  id: number;
-  sku: string;
-  name: string;
-  price?: number;
-  description?: string;
-  imageUrl?: string;
-  categoryIds?: number[];
-  enabled?: boolean;
-  inStock?: boolean;
-  quantity?: number;
-  unlimited?: boolean;
+type ProductRow = typeof products.$inferSelect & {
+  images?: { url: string; position: number }[];
+  variants?: { stock: number; priceCents: number }[];
+  categories?: { categoryId: string }[];
 };
 
-function parseMaturity(text: string): number | null {
-  const m = text.replace(/<[^>]+>/g, " ").match(/(\d{2,3})\s*(?:-\s*\d{2,3}\s*)?days/i);
-  return m?.[1] ? parseInt(m[1], 10) : null;
+function toProduct(p: ProductRow): Product {
+  const image = (p.images ?? []).slice().sort((a, b) => a.position - b.position)[0]?.url ?? null;
+  const inStock = (p.variants ?? []).some((v) => v.stock > 0);
+  const priceCents = p.priceFromCents ?? p.variants?.[0]?.priceCents ?? 0;
+  return {
+    id: p.id,
+    sku: p.sku,
+    name: p.name,
+    slug: p.slug,
+    priceCents,
+    description: p.description ?? "",
+    imageUrl: image,
+    categoryIds: (p.categories ?? []).map((c) => c.categoryId),
+    enabled: p.enabled,
+    inStock,
+    daysToMaturity: p.daysToMaturity ?? null,
+    organic: p.organic,
+  };
 }
 
-// Load + normalize once per server process.
-let cache: { categories: Category[]; products: Product[] } | null = null;
-
-function load(): { categories: Category[]; products: Product[] } {
-  if (cache) return cache;
-  const dir = findSnapshotDir();
-  if (!dir) {
-    console.warn("[catalog] No Ecwid snapshot found — run `pnpm ecwid:export`.");
-    cache = { categories: [], products: [] };
-    return cache;
-  }
-
-  const rawCats: RawCategory[] = JSON.parse(readFileSync(join(dir, "categories.json"), "utf8"));
-  const rawProds: RawProduct[] = JSON.parse(readFileSync(join(dir, "products.json"), "utf8"));
-
-  // Unique category slugs (the store has "Flowers" nested under "Flowers").
-  const usedCatSlugs = new Set<string>();
-  const categories: Category[] = rawCats.map((c) => {
-    let slug = slugify(c.name) || `cat-${c.id}`;
-    while (usedCatSlugs.has(slug)) slug = `${slug}-${c.id}`;
-    usedCatSlugs.add(slug);
-    return {
-      id: c.id,
-      name: c.name,
-      slug,
-      parentId: c.parentId ?? null,
-      productCount: c.productCount ?? 0,
-    };
-  });
-
-  const usedProdSlugs = new Set<string>();
-  const products: Product[] = rawProds.map((p) => {
-    let slug = slugify(p.name) || `product-${p.id}`;
-    while (usedProdSlugs.has(slug)) slug = `${slug}-${p.id}`;
-    usedProdSlugs.add(slug);
-    const description = p.description ?? "";
-    return {
-      id: p.id,
-      sku: p.sku,
-      name: p.name,
-      slug,
-      priceCents: Math.round((p.price ?? 0) * 100),
-      description,
-      imageUrl: p.imageUrl ?? null,
-      categoryIds: p.categoryIds ?? [],
-      enabled: p.enabled ?? true,
-      inStock: p.unlimited ? true : (p.quantity ?? 0) > 0 || p.inStock === true,
-      daysToMaturity: parseMaturity(`${p.name} ${description}`),
-      organic: /\borganic\b/i.test(`${p.name} ${description}`),
-    };
-  });
-
-  cache = { categories, products };
-  return cache;
-}
+const withRelations = {
+  images: { columns: { url: true, position: true } },
+  variants: { columns: { stock: true, priceCents: true } },
+  categories: { columns: { categoryId: true } },
+} as const;
 
 // ---- maturity buckets (bucketed, not a slider — mobile-friendly per research) ----
 
@@ -130,14 +57,34 @@ function maturityBucket(d: number | null): MaturityBucket | null {
   return MATURITY_BUCKETS.find((b) => b.test(d))?.key ?? null;
 }
 
-// ---- public API -----------------------------------------------------------
+// ---- categories -----------------------------------------------------------
 
-export function getCategories(): Category[] {
-  return load().categories;
+async function categoryCounts(): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ categoryId: productCategories.categoryId, n: sql<number>`count(*)::int` })
+    .from(productCategories)
+    .innerJoin(products, eq(products.id, productCategories.productId))
+    .where(eq(products.enabled, true))
+    .groupBy(productCategories.categoryId);
+  return new Map(rows.map((r) => [r.categoryId, Number(r.n)]));
 }
 
-export function getCategoryTree(): { parent: Category; children: Category[] }[] {
-  const cats = load().categories;
+export async function getCategories(): Promise<Category[]> {
+  const [rows, counts] = await Promise.all([
+    db.query.categories.findMany({ orderBy: asc(categories.position) }),
+    categoryCounts(),
+  ]);
+  return rows.map((c) => ({
+    id: c.id,
+    name: c.name,
+    slug: c.slug,
+    parentId: c.parentId,
+    productCount: counts.get(c.id) ?? 0,
+  }));
+}
+
+export async function getCategoryTree(): Promise<{ parent: Category; children: Category[] }[]> {
+  const cats = await getCategories();
   return cats
     .filter((c) => c.parentId == null)
     .map((parent) => ({
@@ -146,24 +93,44 @@ export function getCategoryTree(): { parent: Category; children: Category[] }[] 
     }));
 }
 
-export function getCategoryBySlug(slug: string): Category | undefined {
-  return load().categories.find((c) => c.slug === slug);
+export async function getCategoryBySlug(slug: string): Promise<Category | undefined> {
+  const c = await db.query.categories.findFirst({ where: eq(categories.slug, slug) });
+  if (!c) return undefined;
+  const counts = await categoryCounts();
+  return { id: c.id, name: c.name, slug: c.slug, parentId: c.parentId, productCount: counts.get(c.id) ?? 0 };
 }
 
-/** Featured crop tiles for the homepage — biggest categories first. */
-export function getFeaturedCategories(limit = 8): Category[] {
-  return load()
-    .categories.filter((c) => c.parentId == null && c.productCount > 0)
+/** Featured crop tiles for the homepage — biggest top-level categories first. */
+export async function getFeaturedCategories(limit = 8): Promise<Category[]> {
+  const cats = await getCategories();
+  return cats
+    .filter((c) => c.parentId == null && c.productCount > 0)
     .sort((a, b) => b.productCount - a.productCount)
     .slice(0, limit);
 }
 
-export function getProductBySlug(slug: string): Product | undefined {
-  return load().products.find((p) => p.slug === slug && p.enabled);
+// ---- products -------------------------------------------------------------
+
+export async function getProductBySlug(slug: string): Promise<Product | undefined> {
+  const p = await db.query.products.findFirst({
+    where: and(eq(products.slug, slug), eq(products.enabled, true)),
+    with: withRelations,
+  });
+  return p ? toProduct(p as ProductRow) : undefined;
 }
 
-export function getProductsInCategory(categoryId: number, query: ProductQuery = {}): Product[] {
-  let items = load().products.filter((p) => p.enabled && p.categoryIds.includes(categoryId));
+export async function getProductsInCategory(
+  categoryId: string,
+  query: ProductQuery = {},
+): Promise<Product[]> {
+  const links = await db.query.productCategories.findMany({
+    where: eq(productCategories.categoryId, categoryId),
+    with: { product: { with: withRelations } },
+  });
+  let items = links
+    .map((l) => l.product)
+    .filter((p): p is NonNullable<typeof p> => !!p && p.enabled)
+    .map((p) => toProduct(p as ProductRow));
 
   if (query.organic) items = items.filter((p) => p.organic);
   if (query.maturity?.length) {
@@ -181,18 +148,16 @@ export function getProductsInCategory(categoryId: number, query: ProductQuery = 
     case "name":
       return items.sort((a, b) => a.name.localeCompare(b.name));
     case "maturity":
-      return items.sort(
-        (a, b) => (a.daysToMaturity ?? 9999) - (b.daysToMaturity ?? 9999),
-      );
+      return items.sort((a, b) => (a.daysToMaturity ?? 9999) - (b.daysToMaturity ?? 9999));
     default:
       return items.sort((a, b) => Number(b.inStock) - Number(a.inStock));
   }
 }
 
 /** Facet counts for a category, computed from its products. */
-export function getCategoryFacets(categoryId: number) {
-  const items = load().products.filter((p) => p.enabled && p.categoryIds.includes(categoryId));
-  // Return only serializable fields — this crosses into a client component.
+export async function getCategoryFacets(categoryId: string) {
+  const items = await getProductsInCategory(categoryId);
+  // Only serializable fields — this crosses into a client component.
   const maturity = MATURITY_BUCKETS.map((b) => ({
     key: b.key,
     label: b.label,
@@ -205,20 +170,30 @@ export function getCategoryFacets(categoryId: number) {
   };
 }
 
-/** A merchandising rail for the homepage — in-stock varieties, stable order. */
-export function getFeaturedProducts(limit = 8): Product[] {
-  return load()
-    .products.filter((p) => p.enabled && p.inStock && p.imageUrl)
-    .sort((a, b) => a.name.localeCompare(b.name))
+/** A merchandising rail for the homepage — in-stock varieties with imagery. */
+export async function getFeaturedProducts(limit = 8): Promise<Product[]> {
+  const rows = await db.query.products.findMany({
+    where: eq(products.enabled, true),
+    with: withRelations,
+    orderBy: asc(products.name),
+    limit: 120,
+  });
+  return rows
+    .map((p) => toProduct(p as ProductRow))
+    .filter((p) => p.inStock && p.imageUrl)
     .slice(0, limit);
 }
 
-export function searchProducts(q: string, limit = 12): Product[] {
-  const needle = q.trim().toLowerCase();
+export async function searchProducts(q: string, limit = 24): Promise<Product[]> {
+  const needle = q.trim();
   if (!needle) return [];
-  return load()
-    .products.filter(
-      (p) => p.enabled && (p.name.toLowerCase().includes(needle) || p.sku.toLowerCase().includes(needle)),
-    )
-    .slice(0, limit);
+  const rows = await db.query.products.findMany({
+    where: and(
+      eq(products.enabled, true),
+      or(ilike(products.name, `%${needle}%`), ilike(products.sku, `%${needle}%`)),
+    ),
+    with: withRelations,
+    limit,
+  });
+  return rows.map((p) => toProduct(p as ProductRow));
 }
