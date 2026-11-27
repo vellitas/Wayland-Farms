@@ -1,0 +1,25 @@
+{
+  "name": "wayland-farms",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "db:generate": "pnpm --filter @wayland/db generate",
+    "db:migrate": "pnpm --filter @wayland/db migrate",
+    "db:push": "pnpm --filter @wayland/db push",
+    "db:studio": "pnpm --filter @wayland/db studio",
+    "ecwid:export": "pnpm --filter @wayland/db ecwid:export",
+    "ecwid:import": "pnpm --filter @wayland/db ecwid:import"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2",
+    "@types/node": "^22.10.2"
+  }
+}

@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+/*
+  Wayland Farms design system.
+  Research-driven: warm off-white grounds, forest ink, editorial serif display,
+  generous spacing, rounded cards. (Botanical Interests × Johnny's.)
+*/
+@theme {
+  --color-cream: #faf8f3;
+  --color-sand: #efe8da;
+  --color-parchment: #f4efe4;
+  --color-forest: #22352b;
+  --color-moss: #2f5d3a;
+  --color-moss-600: #274f31;
+  --color-clay: #bb6a3c;
+  --color-clay-600: #a65a30;
+  --color-ink: #1c2420;
+  --color-stone: #6b6a60;
+
+  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
+
+  --radius-card: 0.875rem;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* Thin top announcement bar + focus states that match the brand */
+::selection {
+  background: var(--color-moss);
+  color: var(--color-cream);
+}

@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Skill(deep-research)",
+      "WebSearch",
+      "WebFetch(domain:silphiumdesign.com)",
+      "WebFetch(domain:www.rareseeds.com)",
+      "WebFetch(domain:support.ecwid.com)",
+      "WebFetch(domain:www.highmowingseeds.com)",
+      "WebFetch(domain:www.johnnyseeds.com)",
+      "WebFetch(domain:docs.ecwid.com)",
+      "WebFetch(domain:developers.cloudflare.com)",
+      "WebFetch(domain:opennext.js.org)",
+      "WebFetch(domain:trueleafmarket.com)",
+      "WebFetch(domain:www.parkseed.com)",
+      "WebFetch(domain:www.botanicalinterests.com)",
+      "WebFetch(domain:territorialseed.com)"
+    ]
+  }
+}

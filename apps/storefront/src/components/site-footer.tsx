@@ -1,0 +1,51 @@
+import Link from "next/link";
+import { getFeaturedCategories } from "@/lib/catalog";
+
+export function SiteFooter() {
+  const cats = getFeaturedCategories(6);
+  return (
+    <footer className="mt-20 border-t border-sand bg-parchment">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <span className="font-display text-xl font-semibold text-forest">Wayland Farms</span>
+          <p className="mt-3 max-w-xs text-sm text-stone">
+            Rare, heirloom, and organic seeds — selected for flavor, color, and the home garden.
+          </p>
+        </div>
+        <nav>
+          <h4 className="text-sm font-semibold text-forest">Shop</h4>
+          <ul className="mt-3 space-y-2 text-sm text-stone">
+            {cats.map((c) => (
+              <li key={c.id}>
+                <Link href={`/shop/${c.slug}`} className="hover:text-moss">
+                  {c.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <nav>
+          <h4 className="text-sm font-semibold text-forest">Grow</h4>
+          <ul className="mt-3 space-y-2 text-sm text-stone">
+            <li><Link href="/learn" className="hover:text-moss">Growing Guides</Link></li>
+            <li><Link href="/learn/planting-calendar" className="hover:text-moss">Planting Calendar</Link></li>
+            <li><Link href="/learn/seed-starting" className="hover:text-moss">Seed Starting</Link></li>
+          </ul>
+        </nav>
+        <nav>
+          <h4 className="text-sm font-semibold text-forest">Help</h4>
+          <ul className="mt-3 space-y-2 text-sm text-stone">
+            <li><Link href="/shipping" className="hover:text-moss">Shipping</Link></li>
+            <li><Link href="/account" className="hover:text-moss">My Account</Link></li>
+            <li><Link href="/contact" className="hover:text-moss">Contact</Link></li>
+          </ul>
+        </nav>
+      </div>
+      <div className="border-t border-sand">
+        <p className="mx-auto max-w-7xl px-4 py-5 text-xs text-stone">
+          © {new Date().getFullYear()} Wayland Farms. Grown in Vermont.
+        </p>
+      </div>
+    </footer>
+  );
+}
