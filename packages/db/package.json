@@ -14,6 +14,7 @@
     "studio": "drizzle-kit studio",
     "ecwid:export": "tsx migrate/ecwid-export.ts",
     "ecwid:import": "tsx migrate/ecwid-import.ts",
+    "verify": "tsx migrate/verify.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

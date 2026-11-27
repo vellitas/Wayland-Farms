@@ -75,13 +75,18 @@ async function main() {
   // 1) Categories — upsert without parent first, then wire parents (handles any order).
   const cats = await read<EcwidCategory[]>(dir, "categories");
   const catIdMap = new Map<number, string>();
+  const catSlugs = new Set<string>();
   for (const c of cats) {
+    // Deterministic unique slug (store nests "Flowers" under "Flowers").
+    let slug = slugify(c.name) || `cat-${c.id}`;
+    while (catSlugs.has(slug)) slug = `${slug}-${c.id}`;
+    catSlugs.add(slug);
     const [row] = await db
       .insert(schema.categories)
       .values({
         ecwidId: c.id,
         name: c.name,
-        slug: slugify(c.name) || `cat-${c.id}`,
+        slug,
         description: c.description ?? null,
         imageUrl: c.imageUrl ?? null,
         position: c.orderBy ?? 0,
@@ -106,16 +111,20 @@ async function main() {
 
   // 2) Products + variants + images + category links.
   const prods = await read<EcwidProduct[]>(dir, "products");
+  const prodSlugs = new Set<string>();
   let variantCount = 0;
   for (const p of prods) {
     const facets = extractFacets(p.name, p.description);
+    let slug = slugify(p.name) || `product-${p.id}`;
+    while (prodSlugs.has(slug)) slug = `${slug}-${p.id}`;
+    prodSlugs.add(slug);
     const [prod] = await db
       .insert(schema.products)
       .values({
         ecwidId: p.id,
         sku: p.sku || `ecwid-${p.id}`,
         name: p.name,
-        slug: slugify(p.name) || `product-${p.id}`,
+        slug,
         description: p.description ?? null,
         enabled: p.enabled ?? true,
         priceFromCents: cents(p.price),
@@ -198,7 +207,9 @@ async function main() {
   console.log("\nCatalog imported. (Customers + orders migration: enabled after we verify the snapshot shape.)");
 }
 
-main().catch((e) => {
-  console.error("\nImport failed:", e.message);
-  process.exit(1);
-});
+main()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error("\nImport failed:", e.message);
+    process.exit(1);
+  });
