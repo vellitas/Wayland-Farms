@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { db, inArray, schema } from "@wayland/db";
 import { getStripe, stripeConfigured } from "@/lib/stripe";
+import { shippingTiersFor } from "@/lib/shipping";
 
 export const runtime = "nodejs";
 
@@ -28,12 +29,14 @@ export async function POST(req: Request) {
   });
 
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
+  let subtotalCents = 0;
   for (const it of items) {
     const p = rows.find((r) => r.id === it.productId);
     if (!p || !p.enabled) continue;
     const unit = p.priceFromCents ?? p.variants?.[0]?.priceCents ?? 0;
     if (unit <= 0) continue;
     const qty = Math.max(1, Math.min(99, Math.floor(Number(it.qty) || 1)));
+    subtotalCents += unit * qty;
     const image = p.images?.slice().sort((a, b) => a.position - b.position)[0]?.url;
     lineItems.push({
       quantity: qty,
@@ -63,20 +66,19 @@ export async function POST(req: Request) {
     // Enable once Stripe Tax is activated + nexus registered in the dashboard.
     automatic_tax: { enabled: false },
     shipping_address_collection: { allowed_countries: ["US"] },
-    // MVP single rate. Weight/zone-based seed shipping is a later refinement.
-    shipping_options: [
-      {
-        shipping_rate_data: {
-          type: "fixed_amount",
-          display_name: "Standard shipping",
-          fixed_amount: { amount: 500, currency: "usd" },
-          delivery_estimate: {
-            minimum: { unit: "business_day", value: 3 },
-            maximum: { unit: "business_day", value: 7 },
-          },
+    // Value-based options: cheap untracked for light orders, tracked always;
+    // high-value orders are tracked-only (proof of delivery).
+    shipping_options: shippingTiersFor(subtotalCents).map((t) => ({
+      shipping_rate_data: {
+        type: "fixed_amount",
+        display_name: t.label,
+        fixed_amount: { amount: t.amountCents, currency: "usd" },
+        delivery_estimate: {
+          minimum: { unit: "business_day", value: t.minDays },
+          maximum: { unit: "business_day", value: t.maxDays },
         },
       },
-    ],
+    })),
     return_url: `${origin}/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
   });
 
