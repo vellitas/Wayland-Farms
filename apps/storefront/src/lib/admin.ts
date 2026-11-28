@@ -1,8 +1,5 @@
 import { db, sql } from "@wayland/db";
 
-/** Known suppliers — extend as you add wholesalers. */
-export const SUPPLIERS = ["Seed Savers", "High Mowing", "True Leaf", "Wayland Chiles"];
-
 /** Friendly supplier/source names for known SKU prefixes (your #13). */
 const SOURCE_NAMES: Record<string, string> = {
   SS: "Seed Savers",

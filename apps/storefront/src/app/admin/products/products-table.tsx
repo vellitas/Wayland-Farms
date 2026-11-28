@@ -4,7 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { type AdminProduct, SUPPLIERS } from "@/lib/admin";
+import type { AdminProduct } from "@/lib/admin";
+import { SUPPLIERS } from "@/lib/suppliers";
 import { formatPrice } from "@/lib/format";
 import { bulkSetEnabled, bulkSetSupplier, setProductEnabled, setProductSupplier } from "../actions";
 
