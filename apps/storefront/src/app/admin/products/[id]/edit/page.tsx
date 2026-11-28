@@ -10,10 +10,11 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const p = await db.query.products.findFirst({
     where: eq(schema.products.id, id),
-    with: { variants: { limit: 1 } },
+    with: { variants: { limit: 1 }, images: { columns: { url: true, position: true } } },
   });
   if (!p) notFound();
   const v = p.variants[0];
+  const primaryImage = (p.images ?? []).slice().sort((a, b) => a.position - b.position)[0]?.url ?? "";
 
   const initial: ProductInput = {
     name: p.name,
@@ -34,7 +35,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
     hardinessZones: p.hardinessZones ?? "",
     seoTitle: p.seoTitle ?? "",
     seoDescription: p.seoDescription ?? "",
-    imageUrl: "",
+    imageUrl: primaryImage,
   };
 
   return (

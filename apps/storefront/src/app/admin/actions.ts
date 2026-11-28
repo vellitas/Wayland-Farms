@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { db, and, eq, inArray, isNull, schema, sql } from "@wayland/db";
+import { db, and, asc, eq, inArray, isNull, schema, sql } from "@wayland/db";
 import { createClient, isAllowedAdmin } from "@/lib/supabase/server";
 import { buyLabel } from "@/lib/easypost";
 import { toParcelOunces } from "@/lib/shipping";
@@ -230,6 +230,23 @@ export async function updateProduct(id: string, data: ProductInput) {
   } else {
     await db.insert(schema.variants).values({ productId: id, sku: data.sku || row.slug, name: "Default", priceCents, stock });
   }
+  // Primary image: paste a (licensed) URL; remote images are copied to our storage.
+  const newImg = data.imageUrl.trim();
+  if (newImg) {
+    const existing = await db.query.productImages.findFirst({
+      where: eq(schema.productImages.productId, id),
+      orderBy: asc(schema.productImages.position),
+    });
+    if (!existing || existing.url !== newImg) {
+      const hosted = (await rehostImage(newImg, row.slug)) ?? newImg;
+      if (existing) {
+        await db.update(schema.productImages).set({ url: hosted }).where(eq(schema.productImages.id, existing.id));
+      } else {
+        await db.insert(schema.productImages).values({ productId: id, url: hosted, position: 0 });
+      }
+    }
+  }
+
   // Restock: 0 → positive triggers the waitlist email.
   if ((v?.stock ?? 0) <= 0 && stock > 0) {
     await notifyRestock(id, row.name, row.slug);

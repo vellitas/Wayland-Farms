@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { SUPPLIERS } from "@/lib/suppliers";
@@ -120,7 +121,23 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
             <Field k="hardinessZones" label="Hardiness zones" />
             <Field k="latinName" label="Latin name" />
           </div>
-          {!productId && <Field k="imageUrl" label="Image URL (first photo)" />}
+          <div>
+            <label className={lbl}>Primary image URL</label>
+            <input
+              value={form.imageUrl}
+              onChange={(e) => set("imageUrl", e.target.value)}
+              placeholder="https://… a photo you're licensed to use"
+              className={input}
+            />
+            <p className="mt-1 text-xs text-stone">
+              Paste a licensed photo URL. On save it&rsquo;s copied to our own storage. Use only images you have the rights to.
+            </p>
+            {form.imageUrl && (
+              <div className="relative mt-2 h-24 w-24 overflow-hidden rounded-lg border border-sand bg-parchment">
+                <Image src={form.imageUrl} alt="" fill sizes="96px" className="object-cover" unoptimized />
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
