@@ -21,8 +21,20 @@ function extFromUrl(u: string): string {
   return m?.[1] ? m[1].replace("jpeg", "jpg") : "jpg";
 }
 
-function contentType(ext: string): string {
+export function contentType(ext: string): string {
   return ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "gif" ? "image/gif" : "image/jpeg";
+}
+
+/** Upload raw bytes to a path in the bucket; returns the public URL or null. */
+export async function putImage(bytes: Buffer, objectPath: string, ct: string): Promise<string | null> {
+  if (!SUPABASE_URL || !SERVICE_KEY) return null;
+  const up = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${objectPath}`, {
+    method: "POST",
+    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": ct, "x-upsert": "true" },
+    body: bytes as unknown as BodyInit,
+  });
+  if (!up.ok) return null;
+  return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${objectPath}`;
 }
 
 /**
@@ -46,18 +58,7 @@ export async function rehostImage(remoteUrl: string, slug: string): Promise<stri
 
     const ext = extFromUrl(remoteUrl);
     const path = `imports/${(slug || "product").slice(0, 60)}/cover.${ext}`;
-    const up = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
-      method: "POST",
-      headers: {
-        apikey: SERVICE_KEY,
-        Authorization: `Bearer ${SERVICE_KEY}`,
-        "Content-Type": contentType(ext),
-        "x-upsert": "true",
-      },
-      body: bytes,
-    });
-    if (!up.ok) return null;
-    return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
+    return await putImage(bytes, path, contentType(ext));
   } catch {
     return null;
   }

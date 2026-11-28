@@ -9,7 +9,7 @@ import { toParcelOunces } from "@/lib/shipping";
 import { sendBackInStock, sendShippingNotification } from "@/lib/email";
 import { SITE_URL } from "@/lib/site";
 import { runImport, type ImportResult } from "@/lib/ai-import";
-import { rehostImage } from "@/lib/storage";
+import { rehostImage, putImage, contentType } from "@/lib/storage";
 import { createDiscount, setDiscountActive, type CreateDiscountInput } from "@/lib/discounts";
 
 async function requireAdmin() {
@@ -318,6 +318,23 @@ export async function createProductsBulk(drafts: ProductInput[]): Promise<{ ids:
   }
   revalidatePath("/admin/products");
   return { ids };
+}
+
+/** Upload a local image file (admin) to Storage; returns its public URL to drop in the form. */
+export async function uploadProductImage(formData: FormData): Promise<{ url: string }> {
+  await requireAdmin();
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) throw new Error("No file provided.");
+  if (!file.type.startsWith("image/")) throw new Error("That file isn't an image.");
+  if (file.size > 12 * 1024 * 1024) throw new Error("Image too large (max 12 MB).");
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const ext = (file.name.split(".").pop() ?? "jpg").toLowerCase().replace("jpeg", "jpg").replace(/[^a-z0-9]/g, "") || "jpg";
+  const base =
+    file.name.toLowerCase().replace(/\.[^.]+$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "image";
+  const path = `uploads/${base}-${bytes.byteLength}.${ext}`;
+  const url = await putImage(bytes, path, file.type || contentType(ext));
+  if (!url) throw new Error("Upload failed — storage isn't configured.");
+  return { url };
 }
 
 export async function draftProductFromSources(input: {

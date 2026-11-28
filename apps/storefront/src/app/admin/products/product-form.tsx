@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { SUPPLIERS } from "@/lib/suppliers";
-import { createProduct, updateProduct, type ProductInput } from "../actions";
+import { createProduct, updateProduct, uploadProductImage, type ProductInput } from "../actions";
 
 const SUN: [string, string][] = [
   ["", "—"],
@@ -23,11 +23,28 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const set = <K extends keyof ProductInput>(k: K, v: ProductInput[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
     setSaved(false);
   };
+
+  const uploadFile = (file: File) =>
+    start(async () => {
+      setErr(null);
+      setUploading(true);
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const { url } = await uploadProductImage(fd);
+        set("imageUrl", url);
+      } catch (e) {
+        setErr((e as Error).message);
+      } finally {
+        setUploading(false);
+      }
+    });
 
   const submit = () =>
     start(async () => {
@@ -130,8 +147,24 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
               className={input}
             />
             <p className="mt-1 text-xs text-stone">
-              Paste a licensed photo URL. On save it&rsquo;s copied to our own storage. Use only images you have the rights to.
+              Paste a licensed photo URL, or upload one from your computer. Use only images you have the rights to.
             </p>
+            <div className="mt-2">
+              <label className="inline-flex cursor-pointer items-center rounded-full border border-sand px-4 py-2 text-xs font-medium text-ink transition hover:border-moss">
+                {uploading ? "Uploading…" : "Upload from computer"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploading}
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) uploadFile(f);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
             {form.imageUrl && (
               <div className="relative mt-2 h-24 w-24 overflow-hidden rounded-lg border border-sand bg-parchment">
                 <Image src={form.imageUrl} alt="" fill sizes="96px" className="object-cover" unoptimized />

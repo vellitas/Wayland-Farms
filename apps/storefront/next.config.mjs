@@ -19,6 +19,8 @@ if (existsSync(envPath)) {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: ["@wayland/db"],
+  // Admin photo uploads go through a server action; phone photos exceed the 1 MB default.
+  experimental: { serverActions: { bodySizeLimit: "12mb" } },
   images: {
     remotePatterns: [
       // Ecwid CDN (legacy — being migrated off).
