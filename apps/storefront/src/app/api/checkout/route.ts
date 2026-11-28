@@ -57,7 +57,7 @@ export async function POST(req: Request) {
   const stripe = getStripe();
 
   const session = await stripe.checkout.sessions.create({
-    ui_mode: "embedded",
+    ui_mode: "embedded_page",
     mode: "payment",
     line_items: lineItems,
     // Enable once Stripe Tax is activated + nexus registered in the dashboard.
