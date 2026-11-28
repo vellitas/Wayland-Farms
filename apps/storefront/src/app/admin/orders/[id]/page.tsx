@@ -4,6 +4,7 @@ import { db, eq, schema } from "@wayland/db";
 import { formatPrice } from "@/lib/format";
 import { FulfillmentForm } from "./fulfillment-form";
 import { LabelPanel } from "./label-panel";
+import { DeleteOrder } from "./delete-order";
 
 export const dynamic = "force-dynamic";
 
@@ -87,6 +88,10 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             }}
           />
         </div>
+      </div>
+
+      <div className="mt-10 border-t border-sand pt-5">
+        <DeleteOrder orderId={order.id} />
       </div>
     </div>
   );

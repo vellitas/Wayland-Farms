@@ -147,6 +147,104 @@ export async function buyOrderLabel(
   return { ok: true, labelUrl: result.labelUrl, tracking: result.trackingCode };
 }
 
+function slugify(s: string): string {
+  return s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+}
+
+export type ProductInput = {
+  name: string;
+  slug: string;
+  supplier: string;
+  sku: string;
+  price: string;
+  compareAt: string;
+  stock: string;
+  enabled: boolean;
+  featured: boolean;
+  organic: boolean;
+  shortDescription: string;
+  description: string;
+  daysToMaturity: string;
+  sun: string;
+  latinName: string;
+  hardinessZones: string;
+  seoTitle: string;
+  seoDescription: string;
+  imageUrl: string;
+};
+
+function productFields(data: ProductInput) {
+  const priceCents = Math.round(parseFloat(data.price || "0") * 100) || 0;
+  return {
+    priceCents,
+    row: {
+      name: data.name.trim(),
+      slug: (data.slug || slugify(data.name)).trim(),
+      supplier: data.supplier || null,
+      priceFromCents: priceCents,
+      compareAtPriceCents: data.compareAt ? Math.round(parseFloat(data.compareAt) * 100) : null,
+      enabled: data.enabled,
+      featured: data.featured,
+      organic: data.organic,
+      shortDescription: data.shortDescription.trim() || null,
+      description: data.description.trim() || null,
+      daysToMaturity: data.daysToMaturity ? parseInt(data.daysToMaturity, 10) : null,
+      sun: (data.sun || null) as (typeof schema.sunRequirement.enumValues)[number] | null,
+      latinName: data.latinName.trim() || null,
+      hardinessZones: data.hardinessZones.trim() || null,
+      seoTitle: data.seoTitle.trim() || null,
+      seoDescription: data.seoDescription.trim() || null,
+      updatedAt: new Date(),
+    },
+  };
+}
+
+export async function updateProduct(id: string, data: ProductInput) {
+  await requireAdmin();
+  const { priceCents, row } = productFields(data);
+  await db.update(schema.products).set(row).where(eq(schema.products.id, id));
+  const v = await db.query.variants.findFirst({ where: eq(schema.variants.productId, id) });
+  const stock = parseInt(data.stock || "0", 10) || 0;
+  if (v) {
+    await db.update(schema.variants).set({ priceCents, stock, updatedAt: new Date() }).where(eq(schema.variants.id, v.id));
+  } else {
+    await db.insert(schema.variants).values({ productId: id, sku: data.sku || row.slug, name: "Default", priceCents, stock });
+  }
+  revalidatePath("/admin/products");
+  revalidatePath(`/admin/products/${id}/edit`);
+  revalidatePath(`/product/${row.slug}`);
+}
+
+export async function createProduct(data: ProductInput): Promise<{ id: string }> {
+  await requireAdmin();
+  const { priceCents, row } = productFields(data);
+  const sku = data.sku.trim() || `WC-${Date.now()}`;
+  const [p] = await db
+    .insert(schema.products)
+    .values({ ...row, sku, kind: "seed" })
+    .returning({ id: schema.products.id });
+  if (!p) throw new Error("create failed");
+  await db.insert(schema.variants).values({
+    productId: p.id,
+    sku,
+    name: "Default",
+    priceCents,
+    stock: parseInt(data.stock || "0", 10) || 0,
+  });
+  if (data.imageUrl.trim()) {
+    await db.insert(schema.productImages).values({ productId: p.id, url: data.imageUrl.trim(), position: 0 });
+  }
+  revalidatePath("/admin/products");
+  return { id: p.id };
+}
+
+export async function deleteOrder(orderId: string) {
+  await requireAdmin();
+  await db.delete(schema.orders).where(eq(schema.orders.id, orderId)); // cascades to items/refunds
+  revalidatePath("/admin/orders");
+  redirect("/admin/orders");
+}
+
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();

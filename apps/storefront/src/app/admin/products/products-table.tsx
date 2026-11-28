@@ -115,10 +115,13 @@ export function ProductsTable({ products }: { products: AdminProduct[] }) {
                     {p.image && <Image src={p.image} alt="" fill sizes="40px" className="object-cover" />}
                   </div>
                   <div className="min-w-0">
-                    <Link href={`/product/${p.slug}`} className="block truncate font-medium text-forest hover:text-moss">
+                    <Link href={`/admin/products/${p.id}/edit`} className="block truncate font-medium text-forest hover:text-moss">
                       {p.name}
                     </Link>
-                    <span className="text-xs text-stone">{p.sku}</span>
+                    <span className="text-xs text-stone">
+                      {p.sku} ·{" "}
+                      <a href={`/product/${p.slug}`} target="_blank" rel="noreferrer" className="hover:text-moss">view ↗</a>
+                    </span>
                   </div>
                 </div>
               </td>

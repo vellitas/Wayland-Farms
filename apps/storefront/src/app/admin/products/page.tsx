@@ -56,6 +56,12 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
             {formatPrice(stats.revenue)} lifetime
           </p>
         </div>
+        <a
+          href="/admin/products/new"
+          className="rounded-full bg-moss px-5 py-2.5 text-sm font-medium text-cream transition hover:bg-moss-600"
+        >
+          + Add product
+        </a>
       </div>
 
       <div className="mt-6">
