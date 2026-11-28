@@ -20,10 +20,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="min-h-screen bg-cream">
       <header className="border-b border-sand bg-white">
         <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 py-3">
-          <Link href="/admin/products" className="font-display text-lg font-semibold text-forest">
+          <Link href="/admin" className="font-display text-lg font-semibold text-forest">
             Wayland Admin
           </Link>
           <nav className="flex gap-4 text-sm text-ink/80">
+            <Link href="/admin" className="hover:text-moss">Dashboard</Link>
             <Link href="/admin/products" className="hover:text-moss">Products</Link>
             <Link href="/admin/orders" className="hover:text-moss">Orders</Link>
             <Link href="/admin/discounts" className="hover:text-moss">Discounts</Link>
