@@ -64,26 +64,26 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Seasonal editorial feature */}
+      {/* Seasonal campaign feature — 2026 Year of the Hot Pepper */}
       <section className="mx-auto max-w-7xl px-4 py-20">
         <div className="grid items-center gap-10 rounded-card bg-forest px-8 py-12 text-cream md:grid-cols-[1fr_1.2fr] md:px-14">
           <div>
             <Sprig className="h-8 w-8 text-sage" />
-            <p className="eyebrow mt-4 text-ochre">In the garden now</p>
-            <h2 className="mt-3 font-display text-4xl font-semibold text-cream">Plan the 2027 garden.</h2>
+            <p className="eyebrow mt-4 text-ochre">2026 · Year of the Hot Pepper</p>
+            <h2 className="mt-3 font-display text-4xl font-semibold text-cream">Our year has arrived.</h2>
           </div>
           <div>
             <p className="text-lg leading-relaxed text-cream/85">
-              Winter is planning season. Onions, leeks, and slow-germinating chiles are the
-              first seeds to start indoors — some as early as ten weeks before your last frost.
-              Map your beds now and you'll be sowing on schedule.
+              The garden world has named 2026 the Year of the Hot Pepper — and with 200+ rare and
+              heirloom chiles, from smoky pasillas to fierce superhots, this is the collection we
+              were built for. Start them indoors now for a season of heat.
             </p>
             <div className="mt-6 flex flex-wrap gap-4">
-              <Link href="/journal/when-to-start-seeds-indoors" className="font-medium text-ochre underline-offset-4 hover:underline">
-                Read the seed-starting guide →
+              <Link href="/collections/year-of-the-hot-pepper" className="rounded-full bg-ochre px-6 py-3 font-medium text-forest transition hover:bg-ochre/90">
+                Explore the collection →
               </Link>
-              <Link href="/shop/chile" className="font-medium text-cream/90 underline-offset-4 hover:underline">
-                Shop chiles →
+              <Link href="/journal/when-to-start-seeds-indoors" className="font-medium text-cream/90 underline-offset-4 hover:underline">
+                Seed-starting guide →
               </Link>
             </div>
           </div>

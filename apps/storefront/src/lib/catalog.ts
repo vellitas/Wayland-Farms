@@ -205,6 +205,39 @@ export async function getFeaturedProducts(limit = 8): Promise<Product[]> {
     .slice(0, limit);
 }
 
+/**
+ * Curated "Year of the Hot Pepper 2026" collection — our chiles, surfaced
+ * best-sellers-first (and in-stock first) so the marquee varieties lead.
+ * Editorial grouping, not a taxonomy category.
+ */
+export async function getHotPepperCollection(limit = 24): Promise<Product[]> {
+  const cat = await db.query.categories.findFirst({ where: eq(categories.slug, "chile") });
+  if (!cat) return [];
+  const [links, salesRows] = await Promise.all([
+    db.query.productCategories.findMany({
+      where: eq(productCategories.categoryId, cat.id),
+      with: { product: { with: withRelations } },
+    }),
+    db.execute(sql`select product_id, sum(quantity)::int units from order_items group by product_id`),
+  ]);
+  const sales = new Map(
+    (salesRows as unknown as { product_id: string; units: number }[]).map((r) => [r.product_id, Number(r.units)]),
+  );
+  const items = links
+    .map((l) => l.product)
+    .filter((p): p is NonNullable<typeof p> => !!p && p.enabled)
+    .map((p) => toProduct(p as ProductRow))
+    .filter((p) => p.imageUrl);
+  items.sort((a, b) => {
+    if (a.inStock !== b.inStock) return Number(b.inStock) - Number(a.inStock);
+    const sa = sales.get(a.id) ?? 0;
+    const sb = sales.get(b.id) ?? 0;
+    if (sa !== sb) return sb - sa;
+    return a.name.localeCompare(b.name);
+  });
+  return items.slice(0, limit);
+}
+
 export type FeedProduct = {
   sku: string;
   name: string;
