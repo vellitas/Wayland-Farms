@@ -4,9 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { AdminProduct } from "@/lib/admin";
+import { type AdminProduct, SUPPLIERS } from "@/lib/admin";
 import { formatPrice } from "@/lib/format";
-import { bulkSetEnabled, bulkSetSupplier, setProductEnabled, setProductSupplier, SUPPLIERS } from "../actions";
+import { bulkSetEnabled, bulkSetSupplier, setProductEnabled, setProductSupplier } from "../actions";
 
 export function ProductsTable({ products }: { products: AdminProduct[] }) {
   const router = useRouter();

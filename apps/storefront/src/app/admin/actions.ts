@@ -26,9 +26,6 @@ export async function bulkSetEnabled(productIds: string[], enabled: boolean) {
   revalidatePath("/admin/products");
 }
 
-/** Known suppliers — extend as you add wholesalers. */
-export const SUPPLIERS = ["Seed Savers", "High Mowing", "True Leaf", "Wayland Chiles"];
-
 export async function setProductSupplier(productId: string, supplier: string) {
   await requireAdmin();
   await db.update(schema.products).set({ supplier }).where(eq(schema.products.id, productId));
