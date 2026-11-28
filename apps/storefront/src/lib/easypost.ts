@@ -16,7 +16,18 @@ export function easypostConfigured(): boolean {
   return Boolean(KEY && FROM_ZIP);
 }
 
-const pretty = (s: string) => s.replace(/([a-z])([A-Z])/g, "$1 $2");
+// Don't offer premium air services for seed packets.
+const EXCLUDE = /overnight|express|2_?day_?am|same_?day|next_?day|priority_mail_express/i;
+
+function label(carrier: string, service: string): string {
+  const c = carrier.replace(/Default$/, "");
+  const s = service
+    .replace(/_/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  return `${c} ${s}`;
+}
 
 export async function getLiveRates(toZip: string, weightOz: number): Promise<RateOption[]> {
   if (!KEY || !FROM_ZIP || !/^\d{5}$/.test(toZip)) return [];
@@ -43,8 +54,9 @@ export async function getLiveRates(toZip: string, weightOz: number): Promise<Rat
       rates?: { carrier: string; service: string; rate: string; delivery_days: number | null }[];
     };
     const mapped = (data.rates ?? [])
+      .filter((r) => !EXCLUDE.test(r.service))
       .map((r) => ({
-        label: `${r.carrier} ${pretty(r.service)}`,
+        label: label(r.carrier, r.service),
         amountCents: Math.round(parseFloat(r.rate) * 100),
         minDays: r.delivery_days ?? 2,
         maxDays: (r.delivery_days ?? 5) + 2,

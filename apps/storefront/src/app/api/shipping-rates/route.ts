@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, inArray, schema } from "@wayland/db";
 import { getLiveRates } from "@/lib/easypost";
-import { shippingTiersFor } from "@/lib/shipping";
+import { shippingTiersFor, toParcelOunces } from "@/lib/shipping";
 
 export const runtime = "nodejs";
 
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
     totalGrams += (p.variants?.[0]?.weightGrams ?? 28) * qty;
   }
 
-  const live = await getLiveRates(toZip, totalGrams / 28.3495);
+  const live = await getLiveRates(toZip, toParcelOunces(totalGrams));
   const tiers = live.length ? live : shippingTiersFor(subtotalCents);
 
   return NextResponse.json({

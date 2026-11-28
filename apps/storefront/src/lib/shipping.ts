@@ -36,6 +36,13 @@ const TRACKED: ShippingTier = {
 /** Orders at or above this subtotal must ship tracked (proof of delivery). */
 export const TRACKED_REQUIRED_OVER_CENTS = 5000;
 
+/** Mailer/envelope weight added to seed content for rate calculation. */
+export const PACKAGING_GRAMS = 20;
+
+export function toParcelOunces(contentGrams: number): number {
+  return (contentGrams + PACKAGING_GRAMS) / 28.3495;
+}
+
 export function shippingTiersFor(subtotalCents: number): ShippingTier[] {
   return subtotalCents >= TRACKED_REQUIRED_OVER_CENTS ? [TRACKED] : [FIRST_CLASS, TRACKED];
 }
