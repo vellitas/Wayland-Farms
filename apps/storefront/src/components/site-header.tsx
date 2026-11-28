@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getCategoryTree } from "@/lib/catalog";
+import { CartLink } from "@/components/cart-link";
 
 export async function SiteHeader() {
   const tree = await getCategoryTree();
@@ -28,12 +29,9 @@ export async function SiteHeader() {
           />
         </form>
 
-        <Link
-          href="/cart"
-          className="ml-auto shrink-0 rounded-full border border-forest px-4 py-2 text-sm font-medium text-forest transition hover:bg-forest hover:text-cream md:ml-0"
-        >
-          Cart
-        </Link>
+        <div className="ml-auto md:ml-0">
+          <CartLink />
+        </div>
       </div>
 
       {/* Category nav */}

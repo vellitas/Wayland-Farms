@@ -92,7 +92,16 @@ export default async function ProductPage({
           </p>
 
           <div className="mt-6 max-w-xs">
-            <AddToCart inStock={product.inStock} />
+            <AddToCart
+              product={{
+                productId: product.id,
+                slug: product.slug,
+                name: product.name,
+                imageUrl: product.imageUrl,
+                priceCents: product.priceCents,
+                inStock: product.inStock,
+              }}
+            />
           </div>
 
           {/* Spec block — PDP as grower reference */}

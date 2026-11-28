@@ -1,12 +1,24 @@
 "use client";
 
 import { useState } from "react";
+import { useCart } from "@/lib/cart/cart-context";
 
-/** Placeholder until the cart lands in Phase 1. Gives real click feedback. */
-export function AddToCart({ inStock }: { inStock: boolean }) {
+type Props = {
+  product: {
+    productId: string;
+    slug: string;
+    name: string;
+    imageUrl: string | null;
+    priceCents: number;
+    inStock: boolean;
+  };
+};
+
+export function AddToCart({ product }: Props) {
+  const { add } = useCart();
   const [added, setAdded] = useState(false);
 
-  if (!inStock) {
+  if (!product.inStock) {
     return (
       <button
         disabled
@@ -20,6 +32,13 @@ export function AddToCart({ inStock }: { inStock: boolean }) {
   return (
     <button
       onClick={() => {
+        add({
+          productId: product.productId,
+          slug: product.slug,
+          name: product.name,
+          imageUrl: product.imageUrl,
+          priceCents: product.priceCents,
+        });
         setAdded(true);
         setTimeout(() => setAdded(false), 1500);
       }}
