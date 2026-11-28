@@ -46,3 +46,36 @@ export function toParcelOunces(contentGrams: number): number {
 export function shippingTiersFor(subtotalCents: number): ShippingTier[] {
   return subtotalCents >= TRACKED_REQUIRED_OVER_CENTS ? [TRACKED] : [FIRST_CLASS, TRACKED];
 }
+
+/** First-class mail (no tracking) is only viable for light, lower-value orders. */
+export const FIRST_CLASS_MAX_GRAMS = 350;
+
+export type ShipOption = { label: string; amountCents: number; minDays: number; maxDays: number };
+
+/**
+ * Final options shown to the customer: our flat untracked first-class (for
+ * light/low-value orders) + the cheapest live tracked carrier rates. Falls back
+ * to flat tiers if no live rates are available.
+ */
+export function composeShippingOptions(
+  subtotalCents: number,
+  contentGrams: number,
+  liveRates: ShipOption[],
+): ShipOption[] {
+  const out: ShipOption[] = [];
+  if (subtotalCents < TRACKED_REQUIRED_OVER_CENTS && contentGrams <= FIRST_CLASS_MAX_GRAMS) {
+    out.push(FIRST_CLASS);
+  }
+  out.push(...liveRates.slice(0, 3));
+  if (out.length === 0) out.push(...shippingTiersFor(subtotalCents));
+
+  const seen = new Set<string>();
+  const final: ShipOption[] = [];
+  for (const o of out) {
+    if (seen.has(o.label)) continue;
+    seen.add(o.label);
+    final.push(o);
+    if (final.length >= 5) break; // Stripe max
+  }
+  return final;
+}

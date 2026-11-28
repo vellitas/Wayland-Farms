@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { db, inArray, schema } from "@wayland/db";
 import { getStripe, stripeConfigured } from "@/lib/stripe";
-import { shippingTiersFor, toParcelOunces } from "@/lib/shipping";
+import { composeShippingOptions, toParcelOunces } from "@/lib/shipping";
 import { getLiveRates } from "@/lib/easypost";
 
 export const runtime = "nodejs";
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
 
   // Real carrier rates when we have a ZIP + EasyPost; else value-based flat tiers.
   const liveRates = toZip ? await getLiveRates(toZip, toParcelOunces(totalGrams)) : [];
-  const shipTiers = liveRates.length ? liveRates : shippingTiersFor(subtotalCents);
+  const shipTiers = composeShippingOptions(subtotalCents, totalGrams, liveRates);
 
   const session = await stripe.checkout.sessions.create({
     ui_mode: "embedded_page",
