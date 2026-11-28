@@ -6,3 +6,8 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://wayland-fa
 );
 export const SITE_NAME = "Wayland Farms";
 export const SITE_TAGLINE = "Rare, heirloom & organic seeds";
+
+// Business contact details (shown on policy/contact pages). Confirm these.
+export const SITE_EMAIL = "hello@waylandfarms.com";
+export const SITE_ADDRESS = "2624 Deer Run Trl, Loxahatchee, FL 33470";
+export const POLICY_UPDATED = "November 2026";

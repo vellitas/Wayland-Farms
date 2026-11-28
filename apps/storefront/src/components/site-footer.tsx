@@ -36,8 +36,9 @@ export async function SiteFooter() {
           <h4 className="text-sm font-semibold text-forest">Help</h4>
           <ul className="mt-3 space-y-2 text-sm text-stone">
             <li><Link href="/shipping" className="hover:text-moss">Shipping</Link></li>
-            <li><Link href="/account" className="hover:text-moss">My Account</Link></li>
+            <li><Link href="/returns" className="hover:text-moss">Returns &amp; Guarantee</Link></li>
             <li><Link href="/contact" className="hover:text-moss">Contact</Link></li>
+            <li><Link href="/privacy" className="hover:text-moss">Privacy</Link></li>
           </ul>
         </nav>
       </div>
