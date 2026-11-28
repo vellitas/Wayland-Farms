@@ -2,6 +2,8 @@
  * EasyPost live shipping rates. Returns [] when not configured or on any error,
  * so callers fall back to flat tiers gracefully.
  */
+import zipcodes from "zipcodes";
+
 const KEY = process.env.EASYPOST_API_KEY;
 const FROM_ZIP = process.env.SHIP_FROM_ZIP;
 
@@ -18,20 +20,35 @@ export function easypostConfigured(): boolean {
 
 // Carriers we ship with (USPS primary, UPS for heavier orders).
 const CARRIER_ALLOW = /^(USPS|UPS)/i;
-// Don't offer premium air services for seed packets.
-const EXCLUDE = /overnight|express|2_?day_?am|same_?day|next_?day|priority_mail_express/i;
+// Don't offer premium air/express services for seed packets.
+const EXCLUDE = /overnight|express|\bair\b|air$|same_?day|next_?day|priority_mail_express/i;
 
 const allowed = (carrier: string, service: string) =>
   CARRIER_ALLOW.test(carrier) && !EXCLUDE.test(service);
 
+const SERVICE_LABEL: Record<string, string> = {
+  GroundAdvantage: "Ground Advantage",
+  Priority: "Priority Mail",
+  First: "First-Class",
+  Ground: "Ground",
+  "3DaySelect": "3 Day Select",
+  UPSStandard: "Standard",
+  UPSGroundsaverGreaterThan1lb: "Ground Saver",
+  UPSGroundsaver1lbOrLess: "Ground Saver",
+};
+
 function label(carrier: string, service: string): string {
-  const c = carrier.replace(/Default$/, "");
-  const s = service
-    .replace(/_/g, " ")
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .toLowerCase()
-    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  const c = /^ups/i.test(carrier) ? "UPS" : /^usps/i.test(carrier) ? "USPS" : carrier.replace(/Default$/, "");
+  const s = SERVICE_LABEL[service] ?? service.replace(/([a-z])([A-Z])/g, "$1 $2");
   return `${c} ${s}`;
+}
+
+/** Build a to_address rich enough for UPS (needs city+state, derivable from ZIP). */
+function toAddressFromZip(toZip: string) {
+  const loc = zipcodes.lookup(toZip) as { city?: string; state?: string } | undefined;
+  return loc?.city && loc?.state
+    ? { city: loc.city, state: loc.state, zip: toZip, country: "US" }
+    : { zip: toZip, country: "US" };
 }
 
 function fromAddress() {
@@ -132,8 +149,8 @@ export async function getLiveRates(toZip: string, weightOz: number): Promise<Rat
       },
       body: JSON.stringify({
         shipment: {
-          to_address: { zip: toZip, country: "US" },
-          from_address: { zip: FROM_ZIP, country: "US" },
+          to_address: toAddressFromZip(toZip),
+          from_address: fromAddress() ?? { zip: FROM_ZIP, country: "US" },
           parcel: { weight: Math.max(1, Math.round(weightOz)) }, // ounces
         },
       }),
