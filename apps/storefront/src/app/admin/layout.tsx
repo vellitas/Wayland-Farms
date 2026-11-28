@@ -1,0 +1,41 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import { createClient, isAllowedAdmin } from "@/lib/supabase/server";
+import { signOut } from "./actions";
+
+export const metadata: Metadata = { title: "Admin", robots: { index: false } };
+export const dynamic = "force-dynamic";
+
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const authed = !!user && isAllowedAdmin(user.email);
+
+  // Login page renders without the chrome.
+  if (!authed) return <div className="bg-cream">{children}</div>;
+
+  return (
+    <div className="min-h-screen bg-cream">
+      <header className="border-b border-sand bg-white">
+        <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 py-3">
+          <Link href="/admin/products" className="font-display text-lg font-semibold text-forest">
+            Wayland Admin
+          </Link>
+          <nav className="flex gap-4 text-sm text-ink/80">
+            <Link href="/admin/products" className="hover:text-moss">Products</Link>
+            <Link href="/admin/orders" className="hover:text-moss">Orders</Link>
+          </nav>
+          <div className="ml-auto flex items-center gap-3 text-sm text-stone">
+            <span>{user.email}</span>
+            <form action={signOut}>
+              <button className="rounded-full border border-sand px-3 py-1.5 hover:border-forest">Sign out</button>
+            </form>
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-7xl px-4 py-8">{children}</main>
+    </div>
+  );
+}
