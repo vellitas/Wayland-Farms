@@ -46,6 +46,7 @@ export async function POST(req: Request) {
       price_data: {
         currency: "usd",
         unit_amount: unit,
+        tax_behavior: "exclusive",
         product_data: {
           name: p.name,
           images: image ? [image] : undefined,
@@ -70,8 +71,9 @@ export async function POST(req: Request) {
     ui_mode: "embedded_page",
     mode: "payment",
     line_items: lineItems,
-    // Enable once Stripe Tax is activated + nexus registered in the dashboard.
-    automatic_tax: { enabled: false },
+    // Stripe Tax: calculates per destination; seed category set in dashboard
+    // handles state exemptions (e.g. FL exempts food-producing seeds).
+    automatic_tax: { enabled: true },
     shipping_address_collection: { allowed_countries: ["US"] },
     shipping_options: shipTiers.map((t) => ({
       shipping_rate_data: {
