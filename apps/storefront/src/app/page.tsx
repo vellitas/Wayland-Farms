@@ -1,14 +1,18 @@
+import Image from "next/image";
 import Link from "next/link";
-import { getFeaturedCategories, getFeaturedProducts } from "@/lib/catalog";
+import { getFeaturedCategoryTiles, getFeaturedProducts } from "@/lib/catalog";
+import { JOURNAL } from "@/lib/journal";
 import { ProductCard } from "@/components/product-card";
+import { BotanicalRule, Sprig } from "@/components/botanical";
 
 export const revalidate = 300;
 
 export default async function HomePage() {
-  const [categories, featured] = await Promise.all([
-    getFeaturedCategories(8),
+  const [tiles, featured] = await Promise.all([
+    getFeaturedCategoryTiles(6),
     getFeaturedProducts(8),
   ]);
+  const posts = [...JOURNAL].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2);
 
   return (
     <>
@@ -16,10 +20,8 @@ export default async function HomePage() {
       <section className="bg-parchment">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-20 md:grid-cols-[1.1fr_1fr] md:py-28">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-clay">
-              Rare &amp; heirloom seeds
-            </p>
-            <h1 className="mt-4 font-display text-5xl font-semibold leading-[1.05] tracking-tight text-forest md:text-7xl">
+            <p className="eyebrow">Rare &amp; heirloom seeds</p>
+            <h1 className="mt-4 font-display text-5xl font-semibold leading-[1.04] md:text-7xl">
               Seeds with a{" "}
               <em className="font-normal italic text-moss">story</em> worth growing.
             </h1>
@@ -49,7 +51,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Credibility band — real catalog figures, not marketing claims */}
+      {/* Credibility band — real catalog figures */}
       <section className="border-y border-sand bg-cream">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-10 gap-y-2 px-4 py-6 text-sm text-forest">
           <span><strong className="font-semibold">1,000+</strong> seed varieties</span>
@@ -62,35 +64,107 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Shop by crop */}
-      <section className="mx-auto max-w-7xl px-4 py-16">
-        <div className="flex items-end justify-between">
-          <h2 className="font-display text-3xl font-semibold text-forest">Shop by crop</h2>
-          <Link href="/shop" className="text-sm font-medium text-moss hover:underline">
-            View all →
-          </Link>
+      {/* Seasonal editorial feature */}
+      <section className="mx-auto max-w-7xl px-4 py-20">
+        <div className="grid items-center gap-10 rounded-card bg-forest px-8 py-12 text-cream md:grid-cols-[1fr_1.2fr] md:px-14">
+          <div>
+            <Sprig className="h-8 w-8 text-sage" />
+            <p className="eyebrow mt-4 text-ochre">In the garden now</p>
+            <h2 className="mt-3 font-display text-4xl font-semibold text-cream">Plan the 2027 garden.</h2>
+          </div>
+          <div>
+            <p className="text-lg leading-relaxed text-cream/85">
+              Winter is planning season. Onions, leeks, and slow-germinating chiles are the
+              first seeds to start indoors — some as early as ten weeks before your last frost.
+              Map your beds now and you'll be sowing on schedule.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-4">
+              <Link href="/journal/when-to-start-seeds-indoors" className="font-medium text-ochre underline-offset-4 hover:underline">
+                Read the seed-starting guide →
+              </Link>
+              <Link href="/shop/chile" className="font-medium text-cream/90 underline-offset-4 hover:underline">
+                Shop chiles →
+              </Link>
+            </div>
+          </div>
         </div>
-        <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {categories.map((c) => (
+      </section>
+
+      {/* Shop by crop — image tiles */}
+      <section className="mx-auto max-w-7xl px-4 pb-6">
+        <div className="flex items-end justify-between">
+          <div>
+            <p className="eyebrow">The catalog</p>
+            <h2 className="mt-2 font-display text-4xl font-semibold">Shop by crop</h2>
+          </div>
+          <Link href="/shop" className="text-sm font-medium text-moss hover:underline">View all →</Link>
+        </div>
+        <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {tiles.map(({ category, imageUrl }) => (
             <Link
-              key={c.id}
-              href={`/shop/${c.slug}`}
-              className="group flex items-center justify-between rounded-card border border-sand bg-white px-5 py-6 transition hover:border-moss hover:shadow-md"
+              key={category.id}
+              href={`/shop/${category.slug}`}
+              className="group relative aspect-[4/3] overflow-hidden rounded-card bg-forest"
             >
-              <span className="font-display text-lg text-forest group-hover:text-moss">{c.name}</span>
-              <span className="text-sm text-stone">{c.productCount}</span>
+              {imageUrl && (
+                <Image
+                  src={imageUrl}
+                  alt={category.name}
+                  fill
+                  sizes="(max-width: 640px) 50vw, 33vw"
+                  className="object-cover opacity-80 transition duration-500 group-hover:scale-105 group-hover:opacity-90"
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-forest/80 via-forest/20 to-transparent" />
+              <div className="absolute bottom-0 left-0 p-5">
+                <h3 className="font-display text-2xl font-semibold text-cream">{category.name}</h3>
+                <p className="text-sm text-cream/80">{category.productCount} varieties</p>
+              </div>
             </Link>
           ))}
         </div>
       </section>
 
-      {/* Featured rail */}
-      <section className="mx-auto max-w-7xl px-4 pb-20">
-        <h2 className="font-display text-3xl font-semibold text-forest">Fresh picks</h2>
+      {/* Featured varieties */}
+      <section className="mx-auto max-w-7xl px-4 py-16">
+        <BotanicalRule className="mb-12" />
+        <div className="flex items-end justify-between">
+          <div>
+            <p className="eyebrow">Hand-selected</p>
+            <h2 className="mt-2 font-display text-4xl font-semibold">Fresh picks</h2>
+          </div>
+        </div>
         <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {featured.map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
+        </div>
+      </section>
+
+      {/* From the Journal */}
+      <section className="border-t border-sand bg-parchment">
+        <div className="mx-auto max-w-7xl px-4 py-20">
+          <div className="flex items-end justify-between">
+            <div>
+              <p className="eyebrow">The Journal</p>
+              <h2 className="mt-2 font-display text-4xl font-semibold">Growing guides</h2>
+            </div>
+            <Link href="/journal" className="text-sm font-medium text-moss hover:underline">All guides →</Link>
+          </div>
+          <div className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2">
+            {posts.map((p) => (
+              <article key={p.slug}>
+                <p className="eyebrow">{p.category}</p>
+                <h3 className="mt-2 font-display text-2xl font-semibold leading-snug">
+                  <Link href={`/journal/${p.slug}`} className="hover:text-moss">{p.title}</Link>
+                </h3>
+                <p className="mt-3 text-stone">{p.dek}</p>
+                <Link href={`/journal/${p.slug}`} className="mt-3 inline-block text-sm font-medium text-moss hover:underline">
+                  Read guide →
+                </Link>
+              </article>
+            ))}
+          </div>
         </div>
       </section>
     </>

@@ -44,6 +44,11 @@ export async function SiteHeader() {
               </Link>
             </li>
           ))}
+          <li className="whitespace-nowrap">
+            <Link href="/journal" className="font-semibold text-moss transition hover:text-forest">
+              Journal
+            </Link>
+          </li>
         </ul>
       </nav>
     </header>

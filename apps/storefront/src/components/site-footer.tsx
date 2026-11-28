@@ -27,9 +27,9 @@ export async function SiteFooter() {
         <nav>
           <h4 className="text-sm font-semibold text-forest">Grow</h4>
           <ul className="mt-3 space-y-2 text-sm text-stone">
-            <li><Link href="/learn" className="hover:text-moss">Growing Guides</Link></li>
-            <li><Link href="/learn/planting-calendar" className="hover:text-moss">Planting Calendar</Link></li>
-            <li><Link href="/learn/seed-starting" className="hover:text-moss">Seed Starting</Link></li>
+            <li><Link href="/journal" className="hover:text-moss">The Journal</Link></li>
+            <li><Link href="/journal/when-to-start-seeds-indoors" className="hover:text-moss">Seed-Starting Guide</Link></li>
+            <li><Link href="/journal/heirloom-hybrid-open-pollinated" className="hover:text-moss">Heirloom vs. Hybrid</Link></li>
           </ul>
         </nav>
         <nav>

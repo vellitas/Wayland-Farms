@@ -109,6 +109,27 @@ export async function getFeaturedCategories(limit = 8): Promise<Category[]> {
     .slice(0, limit);
 }
 
+/** Featured categories each with a representative product photo for image tiles. */
+export async function getFeaturedCategoryTiles(
+  limit = 6,
+): Promise<{ category: Category; imageUrl: string | null }[]> {
+  const cats = await getFeaturedCategories(limit);
+  return Promise.all(
+    cats.map(async (category) => {
+      const res = await db.execute(sql`
+        select pi.url
+        from product_categories pc
+        join products p on p.id = pc.product_id and p.enabled
+        join product_images pi on pi.product_id = p.id
+        where pc.category_id = ${category.id}
+        order by pi.position
+        limit 1`);
+      const row = (res as unknown as { url: string }[])[0];
+      return { category, imageUrl: row?.url ?? null };
+    }),
+  );
+}
+
 // ---- products -------------------------------------------------------------
 
 export async function getProductBySlug(slug: string): Promise<Product | undefined> {

@@ -1,26 +1,29 @@
 @import "tailwindcss";
 
 /*
-  Wayland Farms design system.
-  Research-driven: warm off-white grounds, forest ink, editorial serif display,
-  generous spacing, rounded cards. (Botanical Interests × Johnny's.)
+  Wayland Farms — editorial botanical design system.
+  Warm paper grounds, deep forest ink, Fraunces serif display, ochre + clay
+  accents, generous editorial spacing. Feels like a beautiful modern seed
+  catalog / garden journal.
 */
 @theme {
-  --color-cream: #faf8f3;
-  --color-sand: #efe8da;
-  --color-parchment: #f4efe4;
-  --color-forest: #22352b;
-  --color-moss: #2f5d3a;
-  --color-moss-600: #274f31;
-  --color-clay: #bb6a3c;
-  --color-clay-600: #a65a30;
-  --color-ink: #1c2420;
-  --color-stone: #6b6a60;
+  --color-cream: #faf8f2;
+  --color-parchment: #f3ecdd;
+  --color-sand: #e7dcc6;
+  --color-forest: #1e2e24;
+  --color-moss: #33563b;
+  --color-moss-600: #294631;
+  --color-sage: #7f9a78;
+  --color-clay: #b4603a;
+  --color-clay-600: #9c5030;
+  --color-ochre: #c3983f;
+  --color-ink: #1b231e;
+  --color-stone: #6d6c60;
 
   --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
   --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
 
-  --radius-card: 0.875rem;
+  --radius-card: 0.75rem;
 }
 
 html {
@@ -32,15 +35,54 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 h1, h2, h3, h4 {
   font-family: var(--font-display);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
+  color: var(--color-forest);
 }
 
-/* Thin top announcement bar + focus states that match the brand */
 ::selection {
   background: var(--color-moss);
   color: var(--color-cream);
+}
+
+/* Editorial eyebrow — small-caps tracked label above headlines */
+.eyebrow {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--color-clay);
+}
+
+/* Prose for the Journal + PDP growing notes (no typography plugin needed) */
+.prose {
+  max-width: 68ch;
+  line-height: 1.75;
+  color: color-mix(in srgb, var(--color-ink) 88%, transparent);
+}
+.prose p { margin: 0 0 1.1em; }
+.prose h2 {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  margin: 2em 0 0.6em;
+}
+.prose h3 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  margin: 1.6em 0 0.4em;
+}
+.prose ul { margin: 0 0 1.1em; padding-left: 1.2em; list-style: disc; }
+.prose li { margin: 0.3em 0; }
+.prose a { color: var(--color-moss); text-decoration: underline; text-underline-offset: 2px; }
+.prose strong { color: var(--color-forest); }
+.prose blockquote {
+  border-left: 3px solid var(--color-sage);
+  padding-left: 1em;
+  font-style: italic;
+  color: var(--color-stone);
+  margin: 1.4em 0;
 }
