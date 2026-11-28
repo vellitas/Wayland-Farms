@@ -229,8 +229,24 @@ export async function getHotPepperCollection(limit = 24): Promise<Product[]> {
     .filter((p): p is NonNullable<typeof p> => !!p && p.enabled)
     .map((p) => toProduct(p as ProductRow))
     .filter((p) => p.imageUrl);
+
+  // Proven winners first (validated by Amazon + website sales), in this order,
+  // then by website lifetime units. In-stock always leads.
+  const WINNERS = [
+    "peter pepper", "guajillo", "carolina reaper", "chiltepin", "bird chile",
+    "jimmy nardello", "apocalypse scorpion", "black hungarian", "fatalii",
+    "aji dulce", "trinidad scorpion",
+  ];
+  const winnerRank = (name: string) => {
+    const n = name.toLowerCase();
+    const i = WINNERS.findIndex((w) => n.includes(w));
+    return i === -1 ? WINNERS.length : i;
+  };
   items.sort((a, b) => {
     if (a.inStock !== b.inStock) return Number(b.inStock) - Number(a.inStock);
+    const ra = winnerRank(a.name);
+    const rb = winnerRank(b.name);
+    if (ra !== rb) return ra - rb;
     const sa = sales.get(a.id) ?? 0;
     const sb = sales.get(b.id) ?? 0;
     if (sa !== sb) return sb - sa;
