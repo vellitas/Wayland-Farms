@@ -30,7 +30,8 @@ export async function GET() {
       <g:price>${(p.priceCents / 100).toFixed(2)} USD</g:price>
       <g:brand>${esc(SITE_NAME)}</g:brand>
       <g:condition>new</g:condition>
-      <g:mpn>${esc(p.sku)}</g:mpn>${
+      <g:mpn>${esc(p.sku)}</g:mpn>
+      <g:google_product_category>Home &amp; Garden &gt; Plants &gt; Seeds &gt; Seeds &amp; Seed Tape</g:google_product_category>${
         p.categoryName ? `\n      <g:product_type>${esc(p.categoryName)}</g:product_type>` : ""
       }
     </item>`;
