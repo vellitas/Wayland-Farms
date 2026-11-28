@@ -43,7 +43,7 @@ export async function SiteFooter() {
       </div>
       <div className="border-t border-sand">
         <p className="mx-auto max-w-7xl px-4 py-5 text-xs text-stone">
-          © {new Date().getFullYear()} Wayland Farms. Grown in Vermont.
+          © {new Date().getFullYear()} Wayland Farms. All rights reserved.
         </p>
       </div>
     </footer>
