@@ -1,6 +1,7 @@
 import type Stripe from "stripe";
 import { db, eq, schema, sql } from "@wayland/db";
 import { getStripe } from "@/lib/stripe";
+import { sendOrderConfirmation } from "@/lib/email";
 
 export const runtime = "nodejs";
 
@@ -111,17 +112,22 @@ async function fulfill(sessionId: string) {
 
   if (!order) throw new Error("order insert failed");
 
+  const emailItems: { name: string; quantity: number; unitPriceCents: number }[] = [];
   for (const li of session.line_items?.data ?? []) {
     const product = li.price?.product as Stripe.Product | undefined;
     const meta = (product?.metadata ?? {}) as { productId?: string; sku?: string };
+    const name = li.description ?? product?.name ?? "Item";
+    const quantity = li.quantity ?? 1;
+    const unitPriceCents = li.price?.unit_amount ?? 0;
     await db.insert(schema.orderItems).values({
       orderId: order.id,
       productId: meta.productId ?? null,
       sku: meta.sku ?? "",
-      name: li.description ?? product?.name ?? "Item",
-      quantity: li.quantity ?? 1,
-      unitPriceCents: li.price?.unit_amount ?? 0,
+      name,
+      quantity,
+      unitPriceCents,
     });
+    emailItems.push({ name, quantity, unitPriceCents });
 
     // Decrement stock on the product's variant(s).
     if (meta.productId) {
@@ -131,4 +137,16 @@ async function fulfill(sessionId: string) {
         .where(eq(schema.variants.productId, meta.productId));
     }
   }
+
+  // Branded order confirmation (no-op if email isn't configured).
+  await sendOrderConfirmation({
+    orderNumber,
+    email,
+    items: emailItems,
+    subtotalCents: session.amount_subtotal ?? 0,
+    shippingCents: session.total_details?.amount_shipping ?? 0,
+    taxCents: session.total_details?.amount_tax ?? 0,
+    totalCents: session.amount_total ?? 0,
+    shippingName: ship?.name ?? null,
+  });
 }

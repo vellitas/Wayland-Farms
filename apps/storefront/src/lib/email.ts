@@ -1,0 +1,113 @@
+/**
+ * Transactional email via Resend. No-ops gracefully when RESEND_API_KEY isn't
+ * set, so order flow never breaks if email is unconfigured.
+ */
+import { formatPrice } from "./format";
+import { SITE_EMAIL, SITE_NAME, SITE_URL } from "./site";
+
+const KEY = process.env.RESEND_API_KEY;
+const FROM = process.env.EMAIL_FROM || `${SITE_NAME} <orders@waylandfarms.com>`;
+
+export type EmailOrder = {
+  orderNumber: number;
+  email: string;
+  items: { name: string; quantity: number; unitPriceCents: number }[];
+  subtotalCents: number;
+  shippingCents: number;
+  taxCents: number;
+  totalCents: number;
+  shippingName?: string | null;
+  trackingNumber?: string | null;
+  shippingMethod?: string | null;
+};
+
+export function emailConfigured(): boolean {
+  return Boolean(KEY);
+}
+
+async function send(to: string, subject: string, html: string) {
+  if (!KEY) return; // unconfigured → skip silently
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: FROM, to, subject, html }),
+    });
+    if (!res.ok) console.error("email send failed", res.status, (await res.text()).slice(0, 200));
+  } catch (e) {
+    console.error("email error", (e as Error).message);
+  }
+}
+
+// ---- branded template ------------------------------------------------------
+
+function layout(heading: string, intro: string, bodyHtml: string): string {
+  return `<!doctype html><html><body style="margin:0;background:#efe8da;font-family:Helvetica,Arial,sans-serif;color:#1b231e;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#efe8da;padding:28px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#faf8f2;border-radius:14px;overflow:hidden;border:1px solid #e7dcc6;">
+        <tr><td style="background:#1e2e24;padding:22px 32px;">
+          <span style="font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;color:#faf8f2;letter-spacing:.3px;">Wayland Farms</span>
+        </td></tr>
+        <tr><td style="padding:32px;">
+          <h1 style="font-family:Georgia,serif;font-size:24px;color:#1e2e24;margin:0 0 10px;">${heading}</h1>
+          <p style="font-size:15px;line-height:1.6;color:#3a4a40;margin:0 0 20px;">${intro}</p>
+          ${bodyHtml}
+        </td></tr>
+        <tr><td style="padding:20px 32px;border-top:1px solid #e7dcc6;font-size:12px;color:#6d6c60;">
+          Questions? <a href="mailto:${SITE_EMAIL}" style="color:#33563b;">${SITE_EMAIL}</a><br/>
+          <a href="${SITE_URL}" style="color:#33563b;">waylandfarms.com</a> · Rare, heirloom &amp; organic seeds
+        </td></tr>
+      </table>
+    </td></tr>
+  </table></body></html>`;
+}
+
+function itemsTable(o: EmailOrder): string {
+  const rows = o.items
+    .map(
+      (it) =>
+        `<tr><td style="padding:8px 0;font-size:14px;color:#1b231e;">${escapeHtml(it.name)} <span style="color:#6d6c60;">× ${it.quantity}</span></td>
+         <td style="padding:8px 0;font-size:14px;text-align:right;color:#1b231e;">${formatPrice(it.unitPriceCents * it.quantity)}</td></tr>`,
+    )
+    .join("");
+  const line = (label: string, value: string, bold = false) =>
+    `<tr><td style="padding:4px 0;font-size:14px;color:${bold ? "#1e2e24" : "#6d6c60"};${bold ? "font-weight:600;" : ""}">${label}</td>
+     <td style="padding:4px 0;font-size:14px;text-align:right;color:#1b231e;${bold ? "font-weight:600;" : ""}">${value}</td></tr>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e7dcc6;border-bottom:1px solid #e7dcc6;margin-bottom:16px;">
+    ${rows}
+  </table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+    ${line("Subtotal", formatPrice(o.subtotalCents))}
+    ${o.shippingCents ? line("Shipping", formatPrice(o.shippingCents)) : ""}
+    ${o.taxCents ? line("Tax", formatPrice(o.taxCents)) : ""}
+    ${line("Total", formatPrice(o.totalCents), true)}
+  </table>`;
+}
+
+function escapeHtml(s: string) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// ---- public senders --------------------------------------------------------
+
+export async function sendOrderConfirmation(o: EmailOrder) {
+  const html = layout(
+    `Thank you for your order!`,
+    `We've received order <strong>#${o.orderNumber}</strong> and we're getting it ready. You'll get another email with tracking once it ships.`,
+    itemsTable(o),
+  );
+  await send(o.email, `Your Wayland Farms order #${o.orderNumber}`, html);
+}
+
+export async function sendShippingNotification(o: EmailOrder) {
+  const tracking = o.trackingNumber
+    ? `<p style="font-size:15px;color:#1b231e;margin:0 0 20px;">Carrier: <strong>${escapeHtml(o.shippingMethod ?? "Shipped")}</strong><br/>Tracking: <strong>${escapeHtml(o.trackingNumber)}</strong></p>`
+    : "";
+  const html = layout(
+    `Your order is on its way 🌱`,
+    `Order <strong>#${o.orderNumber}</strong> has shipped${o.shippingName ? ` to ${escapeHtml(o.shippingName)}` : ""}.`,
+    tracking + itemsTable(o),
+  );
+  await send(o.email, `Your Wayland Farms order #${o.orderNumber} has shipped`, html);
+}

@@ -6,6 +6,7 @@ import { db, eq, inArray, schema, sql } from "@wayland/db";
 import { createClient, isAllowedAdmin } from "@/lib/supabase/server";
 import { buyLabel } from "@/lib/easypost";
 import { toParcelOunces } from "@/lib/shipping";
+import { sendShippingNotification } from "@/lib/email";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -13,6 +14,27 @@ async function requireAdmin() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user || !isAllowedAdmin(user.email)) throw new Error("Unauthorized");
+}
+
+/** Load an order and send the branded "shipped" email. */
+async function emailShipped(orderId: string) {
+  const o = await db.query.orders.findFirst({
+    where: eq(schema.orders.id, orderId),
+    with: { items: true },
+  });
+  if (!o) return;
+  await sendShippingNotification({
+    orderNumber: o.orderNumber,
+    email: o.email,
+    items: o.items.map((i) => ({ name: i.name, quantity: i.quantity, unitPriceCents: i.unitPriceCents })),
+    subtotalCents: o.subtotalCents,
+    shippingCents: o.shippingCents,
+    taxCents: o.taxCents,
+    totalCents: o.totalCents,
+    shippingName: o.shippingName,
+    trackingNumber: o.trackingNumber,
+    shippingMethod: o.shippingMethod,
+  });
 }
 
 export async function setProductEnabled(productId: string, enabled: boolean) {
@@ -55,6 +77,10 @@ export async function updateOrder(
   },
 ) {
   await requireAdmin();
+  const prev = await db.query.orders.findFirst({
+    where: eq(schema.orders.id, orderId),
+    columns: { fulfillmentStatus: true },
+  });
   await db
     .update(schema.orders)
     .set({
@@ -68,6 +94,11 @@ export async function updateOrder(
     .where(eq(schema.orders.id, orderId));
   revalidatePath(`/admin/orders/${orderId}`);
   revalidatePath("/admin/orders");
+
+  // Notify the customer when the order first transitions to "shipped".
+  if (prev?.fulfillmentStatus !== "shipped" && data.fulfillmentStatus === "shipped") {
+    await emailShipped(orderId);
+  }
 }
 
 export async function buyOrderLabel(
@@ -112,6 +143,7 @@ export async function buyOrderLabel(
     .where(eq(schema.orders.id, orderId));
   revalidatePath(`/admin/orders/${orderId}`);
   revalidatePath("/admin/orders");
+  await emailShipped(orderId); // label bought → order is shipped
   return { ok: true, labelUrl: result.labelUrl, tracking: result.trackingCode };
 }
 
