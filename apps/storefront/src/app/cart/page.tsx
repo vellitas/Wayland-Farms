@@ -1,12 +1,40 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/lib/cart/cart-context";
 import { formatPrice } from "@/lib/format";
 
+type Rate = { label: string; amountCents: number };
+
 export default function CartPage() {
-  const { items, setQty, remove, subtotalCents, count, ready } = useCart();
+  const { items, setQty, remove, subtotalCents, count, ready, shipToZip, setShipToZip } = useCart();
+  const [rates, setRates] = useState<Rate[]>([]);
+  const [loadingRates, setLoadingRates] = useState(false);
+  const zipValid = /^\d{5}$/.test(shipToZip);
+
+  // Fetch real shipping rates when we have a valid ZIP + items.
+  useEffect(() => {
+    if (!zipValid || items.length === 0) {
+      setRates([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingRates(true);
+    fetch("/api/shipping-rates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ toZip: shipToZip, items: items.map((i) => ({ productId: i.productId, qty: i.qty })) }),
+    })
+      .then((r) => r.json())
+      .then((d) => !cancelled && setRates(d.rates ?? []))
+      .catch(() => !cancelled && setRates([]))
+      .finally(() => !cancelled && setLoadingRates(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [shipToZip, zipValid, items]);
 
   if (ready && count === 0) {
     return (
@@ -86,17 +114,51 @@ export default function CartPage() {
             <span className="text-stone">Subtotal</span>
             <span className="font-semibold text-ink">{formatPrice(subtotalCents)}</span>
           </div>
-          <p className="mt-1 text-xs text-stone">Shipping &amp; tax calculated at checkout.</p>
-          <Link
-            href="/checkout"
-            className="mt-5 block rounded-full bg-moss px-6 py-3.5 text-center font-medium text-cream transition hover:bg-moss-600"
-          >
-            Checkout
-          </Link>
-          <Link
-            href="/shop"
-            className="mt-3 block text-center text-sm text-moss hover:underline"
-          >
+
+          {/* Shipping estimate */}
+          <div className="mt-5 border-t border-sand pt-4">
+            <label className="text-xs font-medium uppercase tracking-wide text-stone">Ship to ZIP</label>
+            <input
+              inputMode="numeric"
+              value={shipToZip}
+              onChange={(e) => setShipToZip(e.target.value)}
+              placeholder="e.g. 05301"
+              className="mt-1.5 w-full rounded-lg border border-sand bg-white px-3 py-2 text-sm outline-none focus:border-moss"
+            />
+            {zipValid && (
+              <div className="mt-3 space-y-1.5 text-sm">
+                {loadingRates && <p className="text-stone">Getting rates…</p>}
+                {!loadingRates &&
+                  rates.map((r) => (
+                    <div key={r.label} className="flex justify-between">
+                      <span className="text-ink/80">{r.label}</span>
+                      <span className="font-medium text-ink">{formatPrice(r.amountCents)}</span>
+                    </div>
+                  ))}
+                {!loadingRates && rates.length === 0 && (
+                  <p className="text-stone">No rates found — check the ZIP.</p>
+                )}
+                <p className="pt-1 text-xs text-stone">Choose your method at checkout.</p>
+              </div>
+            )}
+          </div>
+
+          {zipValid ? (
+            <Link
+              href="/checkout"
+              className="mt-5 block rounded-full bg-moss px-6 py-3.5 text-center font-medium text-cream transition hover:bg-moss-600"
+            >
+              Checkout
+            </Link>
+          ) : (
+            <button
+              disabled
+              className="mt-5 block w-full cursor-not-allowed rounded-full bg-sand px-6 py-3.5 text-center font-medium text-stone"
+            >
+              Enter ZIP to continue
+            </button>
+          )}
+          <Link href="/shop" className="mt-3 block text-center text-sm text-moss hover:underline">
             Continue shopping
           </Link>
         </aside>

@@ -22,13 +22,16 @@ function Notice({ children }: { children: React.ReactNode }) {
 }
 
 export default function CheckoutPage() {
-  const { items, ready, count } = useCart();
+  const { items, ready, count, shipToZip } = useCart();
 
   const fetchClientSecret = useCallback(async () => {
     const res = await fetch("/api/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: items.map((i) => ({ productId: i.productId, qty: i.qty })) }),
+      body: JSON.stringify({
+        items: items.map((i) => ({ productId: i.productId, qty: i.qty })),
+        toZip: shipToZip,
+      }),
     });
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
@@ -36,7 +39,7 @@ export default function CheckoutPage() {
     }
     const { clientSecret } = await res.json();
     return clientSecret as string;
-  }, [items]);
+  }, [items, shipToZip]);
 
   if (!stripePromise) {
     return <Notice>Checkout isn’t configured yet — Stripe keys are still being set up.</Notice>;

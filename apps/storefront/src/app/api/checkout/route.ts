@@ -3,17 +3,18 @@ import type Stripe from "stripe";
 import { db, inArray, schema } from "@wayland/db";
 import { getStripe, stripeConfigured } from "@/lib/stripe";
 import { shippingTiersFor } from "@/lib/shipping";
+import { getLiveRates } from "@/lib/easypost";
 
 export const runtime = "nodejs";
 
-type Incoming = { items?: { productId: string; qty: number }[] };
+type Incoming = { items?: { productId: string; qty: number }[]; toZip?: string };
 
 export async function POST(req: Request) {
   if (!stripeConfigured()) {
     return NextResponse.json({ error: "Checkout is not configured yet." }, { status: 503 });
   }
 
-  const { items }: Incoming = await req.json().catch(() => ({}));
+  const { items, toZip }: Incoming = await req.json().catch(() => ({}));
   if (!items?.length) {
     return NextResponse.json({ error: "Your cart is empty." }, { status: 400 });
   }
@@ -24,12 +25,13 @@ export async function POST(req: Request) {
     where: inArray(schema.products.id, ids),
     with: {
       images: { columns: { url: true, position: true } },
-      variants: { columns: { priceCents: true, stock: true } },
+      variants: { columns: { priceCents: true, stock: true, weightGrams: true } },
     },
   });
 
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
   let subtotalCents = 0;
+  let totalGrams = 0;
   for (const it of items) {
     const p = rows.find((r) => r.id === it.productId);
     if (!p || !p.enabled) continue;
@@ -37,6 +39,7 @@ export async function POST(req: Request) {
     if (unit <= 0) continue;
     const qty = Math.max(1, Math.min(99, Math.floor(Number(it.qty) || 1)));
     subtotalCents += unit * qty;
+    totalGrams += (p.variants?.[0]?.weightGrams ?? 28) * qty;
     const image = p.images?.slice().sort((a, b) => a.position - b.position)[0]?.url;
     lineItems.push({
       quantity: qty,
@@ -59,6 +62,10 @@ export async function POST(req: Request) {
   const origin = req.headers.get("origin") ?? new URL(req.url).origin;
   const stripe = getStripe();
 
+  // Real carrier rates when we have a ZIP + EasyPost; else value-based flat tiers.
+  const liveRates = toZip ? await getLiveRates(toZip, totalGrams / 28.3495) : [];
+  const shipTiers = liveRates.length ? liveRates : shippingTiersFor(subtotalCents);
+
   const session = await stripe.checkout.sessions.create({
     ui_mode: "embedded_page",
     mode: "payment",
@@ -66,9 +73,7 @@ export async function POST(req: Request) {
     // Enable once Stripe Tax is activated + nexus registered in the dashboard.
     automatic_tax: { enabled: false },
     shipping_address_collection: { allowed_countries: ["US"] },
-    // Value-based options: cheap untracked for light orders, tracked always;
-    // high-value orders are tracked-only (proof of delivery).
-    shipping_options: shippingTiersFor(subtotalCents).map((t) => ({
+    shipping_options: shipTiers.map((t) => ({
       shipping_rate_data: {
         type: "fixed_amount",
         display_name: t.label,

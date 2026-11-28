@@ -11,14 +11,18 @@ type CartState = {
   clear: () => void;
   count: number;
   subtotalCents: number;
+  shipToZip: string;
+  setShipToZip: (zip: string) => void;
   ready: boolean; // hydrated from localStorage yet?
 };
 
 const CartContext = createContext<CartState | null>(null);
 const STORAGE_KEY = "wf_cart_v1";
+const ZIP_KEY = "wf_ship_zip";
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
+  const [shipToZip, setShipToZipState] = useState("");
   const [ready, setReady] = useState(false);
 
   // Hydrate once on mount.
@@ -26,6 +30,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) setItems(JSON.parse(raw));
+      setShipToZipState(localStorage.getItem(ZIP_KEY) ?? "");
     } catch {
       /* ignore corrupt storage */
     }
@@ -36,6 +41,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (ready) localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   }, [items, ready]);
+
+  const setShipToZip = useCallback((zip: string) => {
+    const clean = zip.replace(/\D/g, "").slice(0, 5);
+    setShipToZipState(clean);
+    try {
+      localStorage.setItem(ZIP_KEY, clean);
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const add = useCallback((item: Omit<CartItem, "qty">, qty = 1) => {
     setItems((prev) => {
@@ -67,8 +82,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<CartState>(() => {
     const count = items.reduce((n, i) => n + i.qty, 0);
     const subtotalCents = items.reduce((s, i) => s + i.priceCents * i.qty, 0);
-    return { items, add, setQty, remove, clear, count, subtotalCents, ready };
-  }, [items, add, setQty, remove, clear, ready]);
+    return { items, add, setQty, remove, clear, count, subtotalCents, shipToZip, setShipToZip, ready };
+  }, [items, add, setQty, remove, clear, shipToZip, setShipToZip, ready]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
