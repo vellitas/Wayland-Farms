@@ -17,7 +17,7 @@ function usage(d: DiscountView): string {
 }
 
 function expiry(d: DiscountView): string {
-  if (!d.expiresAt) return "—";
+  if (!d.expiresAt) return "-";
   return new Date(d.expiresAt * 1000).toLocaleDateString("en-US", { dateStyle: "medium" });
 }
 

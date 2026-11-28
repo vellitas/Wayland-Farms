@@ -72,7 +72,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
         <ProductsTable products={shown} />
         {rows.length > shown.length && (
           <p className="mt-3 text-sm text-stone">
-            Showing first {shown.length} of {rows.length} — narrow the filter to see more.
+            Showing first {shown.length} of {rows.length}, narrow the filter to see more.
           </p>
         )}
       </div>

@@ -47,7 +47,7 @@ export default async function AdminDashboard() {
             </Link>
           </div>
           {d.needsFulfillment.orders.length === 0 ? (
-            <p className="mt-4 text-sm text-stone">All caught up — nothing waiting to ship. 🌱</p>
+            <p className="mt-4 text-sm text-stone">All caught up, nothing waiting to ship. 🌱</p>
           ) : (
             <ul className="mt-3 divide-y divide-sand">
               {d.needsFulfillment.orders.map((o) => (

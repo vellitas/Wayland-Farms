@@ -136,7 +136,7 @@ export default function CartPage() {
                     </div>
                   ))}
                 {!loadingRates && rates.length === 0 && (
-                  <p className="text-stone">No rates found — check the ZIP.</p>
+                  <p className="text-stone">No rates found, check the ZIP.</p>
                 )}
                 <p className="pt-1 text-xs text-stone">Choose your method at checkout.</p>
               </div>

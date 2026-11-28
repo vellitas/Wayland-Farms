@@ -21,7 +21,7 @@ export async function generateMetadata({
   if (!cat) return { title: "Shop" };
   return {
     title: `${cat.name} Seeds`,
-    description: `Shop ${cat.productCount}+ ${cat.name.toLowerCase()} seed varieties — rare, heirloom, and organic selections from Wayland Farms.`,
+    description: `Shop ${cat.productCount}+ ${cat.name.toLowerCase()} seed varieties, rare, heirloom, and organic selections from Wayland Farms.`,
     alternates: { canonical: `/shop/${category}` },
   };
 }

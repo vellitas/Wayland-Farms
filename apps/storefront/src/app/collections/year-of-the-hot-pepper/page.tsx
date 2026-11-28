@@ -46,7 +46,7 @@ export default async function HotPepperCollectionPage() {
             The year the chile takes <em className="font-normal italic text-sage">center stage.</em>
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-cream/85">
-            The garden world has declared 2026 the Year of the Hot Pepper — and few seed houses have
+            The garden world has declared 2026 the Year of the Hot Pepper, and few seed houses have
             spent as long chasing chiles as we have. Smoky Oaxacan pasillas, fruity habaneros, fierce
             superhots, and the quiet workhorses that define a cuisine. These are the ones to grow
             this year, led by the varieties our growers reach for most.
@@ -60,7 +60,7 @@ export default async function HotPepperCollectionPage() {
       {/* The collection */}
       <section className="mx-auto max-w-7xl px-4 py-16">
         {products.length === 0 ? (
-          <p className="text-stone">This collection is being replanted — check back shortly.</p>
+          <p className="text-stone">This collection is being replanted, check back shortly.</p>
         ) : (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {products.map((p) => (
@@ -85,7 +85,7 @@ export default async function HotPepperCollectionPage() {
         </div>
       </section>
 
-      {/* Why grow hot peppers now — editorial / GEO content */}
+      {/* Why grow hot peppers now, editorial / GEO content */}
       <section className="border-t border-sand bg-parchment">
         <div className="mx-auto max-w-3xl px-4 py-16">
           <BotanicalRule className="mb-10" />
@@ -94,13 +94,13 @@ export default async function HotPepperCollectionPage() {
           <div className="prose mt-5">
             <p>
               Hot peppers reward patience. Most want a long, warm season, so they&rsquo;re among the
-              first seeds to start indoors — often eight to ten weeks before your last frost. Start
+              first seeds to start indoors, often eight to ten weeks before your last frost. Start
               early, give them bottom heat to germinate, and you&rsquo;ll be setting out strong
               transplants when the soil finally warms.
             </p>
             <p>
               Growing from seed is also the only way to reach the varieties that never make it to a
-              nursery flat — the regional landraces, the heirlooms carried down through families, the
+              nursery flat, the regional landraces, the heirlooms carried down through families, the
               superhots bred by obsessive growers. That rarity is the whole point, and it&rsquo;s
               what this collection is built around.
             </p>

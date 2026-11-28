@@ -4,7 +4,7 @@ import { getStripe } from "./stripe";
 
 /**
  * Discount codes, backed by Stripe Promotion Codes (+ Coupons). Stripe is the
- * single source of truth — it validates the code, min-order, usage caps, and
+ * single source of truth, it validates the code, min-order, usage caps, and
  * expiry at checkout, and the redeemed amount lands on order.discountCents via
  * the webhook (session.total_details.amount_discount). We just manage the codes
  * from the admin and enable the entry field with allow_promotion_codes.

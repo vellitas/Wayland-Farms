@@ -1,5 +1,5 @@
 /**
- * Catalog data source — backed by Supabase (Postgres) via Drizzle.
+ * Catalog data source, backed by Supabase (Postgres) via Drizzle.
  *
  * The exported function signatures are the contract the pages depend on; the
  * backing store lives entirely behind them. (Previously read the Ecwid snapshot
@@ -45,7 +45,7 @@ const withRelations = {
   categories: { columns: { categoryId: true } },
 } as const;
 
-// ---- maturity buckets (bucketed, not a slider — mobile-friendly per research) ----
+// ---- maturity buckets (bucketed, not a slider, mobile-friendly per research) ----
 
 export const MATURITY_BUCKETS: { key: MaturityBucket; label: string; test: (d: number) => boolean }[] = [
   { key: "early", label: "Early (under 65 days)", test: (d) => d < 65 },
@@ -101,7 +101,7 @@ export async function getCategoryBySlug(slug: string): Promise<Category | undefi
   return { id: c.id, name: c.name, slug: c.slug, parentId: c.parentId, productCount: counts.get(c.id) ?? 0 };
 }
 
-/** Featured crop tiles for the homepage — biggest top-level categories first. */
+/** Featured crop tiles for the homepage, biggest top-level categories first. */
 export async function getFeaturedCategories(limit = 8): Promise<Category[]> {
   const cats = await getCategories();
   return cats
@@ -179,7 +179,7 @@ export async function getProductsInCategory(
 /** Facet counts for a category, computed from its products. */
 export async function getCategoryFacets(categoryId: string) {
   const items = await getProductsInCategory(categoryId);
-  // Only serializable fields — this crosses into a client component.
+  // Only serializable fields, this crosses into a client component.
   const maturity = MATURITY_BUCKETS.map((b) => ({
     key: b.key,
     label: b.label,
@@ -192,7 +192,7 @@ export async function getCategoryFacets(categoryId: string) {
   };
 }
 
-/** A merchandising rail for the homepage — in-stock varieties with imagery. */
+/** A merchandising rail for the homepage, in-stock varieties with imagery. */
 export async function getFeaturedProducts(limit = 8): Promise<Product[]> {
   const rows = await db.query.products.findMany({
     where: eq(products.enabled, true),
@@ -207,7 +207,7 @@ export async function getFeaturedProducts(limit = 8): Promise<Product[]> {
 }
 
 /**
- * Curated "Year of the Hot Pepper 2026" collection — our chiles, surfaced
+ * Curated "Year of the Hot Pepper 2026" collection, our chiles, surfaced
  * best-sellers-first (and in-stock first) so the marquee varieties lead.
  * Editorial grouping, not a taxonomy category.
  */
@@ -302,7 +302,7 @@ export async function getFeedProducts(): Promise<FeedProduct[]> {
   });
 }
 
-/** Lightweight list for the sitemap — enabled product slugs + last-modified. */
+/** Lightweight list for the sitemap, enabled product slugs + last-modified. */
 export async function getAllProductSlugs(): Promise<{ slug: string; updatedAt: Date }[]> {
   const rows = await db.query.products.findMany({
     where: eq(products.enabled, true),

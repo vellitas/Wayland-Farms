@@ -4,7 +4,7 @@ import { JOURNAL } from "@/lib/journal";
 import { BotanicalRule } from "@/components/botanical";
 
 export const metadata: Metadata = {
-  title: "The Journal — Growing Guides & Seed Knowledge",
+  title: "The Journal, Growing Guides & Seed Knowledge",
   description:
     "Fact-based growing guides, seed-starting calendars, and plant knowledge from Wayland Farms. Practical gardening advice you can trust.",
 };
@@ -21,7 +21,7 @@ export default function JournalIndex() {
         <p className="eyebrow">The Journal</p>
         <h1 className="mt-3 font-display text-5xl font-semibold">Growing guides & seed knowledge</h1>
         <p className="mx-auto mt-4 max-w-xl text-lg text-stone">
-          Practical, fact-based gardening guidance — from seed-starting calendars to the stories behind the varieties we grow.
+          Practical, fact-based gardening guidance, from seed-starting calendars to the stories behind the varieties we grow.
         </p>
         <BotanicalRule className="mt-8" />
       </header>

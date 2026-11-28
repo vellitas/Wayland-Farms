@@ -282,7 +282,7 @@ export async function createProduct(data: ProductInput): Promise<{ id: string }>
   return { id: p.id };
 }
 
-/** Draft several products at once — one per URL (capped). */
+/** Draft several products at once, one per URL (capped). */
 export async function draftProductsBulk(input: {
   urls: string[];
   licensed: boolean;
@@ -333,7 +333,7 @@ export async function uploadProductImage(formData: FormData): Promise<{ url: str
     file.name.toLowerCase().replace(/\.[^.]+$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "image";
   const path = `uploads/${base}-${bytes.byteLength}.${ext}`;
   const url = await putImage(bytes, path, file.type || contentType(ext));
-  if (!url) throw new Error("Upload failed — storage isn't configured.");
+  if (!url) throw new Error("Upload failed, storage isn't configured.");
   return { url };
 }
 

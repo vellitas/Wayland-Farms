@@ -36,7 +36,7 @@ export default async function JournalPost({
   const post = getPost(slug);
   if (!post) notFound();
 
-  // Structured data — Article + FAQPage so answer engines can cite the post.
+  // Structured data, Article + FAQPage so answer engines can cite the post.
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [

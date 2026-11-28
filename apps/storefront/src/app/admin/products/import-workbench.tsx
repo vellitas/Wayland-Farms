@@ -116,7 +116,7 @@ export function ImportWorkbench({ base }: { base: ProductInput }) {
         </div>
         <p className="mt-1 text-sm text-stone">
           {mode === "single"
-            ? "Combine the sources below into one listing, rewritten in our voice. Unknown facts are left blank — nothing is invented."
+            ? "Combine the sources below into one listing, rewritten in our voice. Unknown facts are left blank, nothing is invented."
             : "Draft one product per URL. Review the batch, then create them as disabled drafts to edit and enable individually."}
         </p>
 
@@ -184,7 +184,7 @@ export function ImportWorkbench({ base }: { base: ProductInput }) {
         {mode === "single" && images.length > 0 && (
           <div className="mt-4">
             <p className="mb-2 text-xs font-medium uppercase tracking-wide text-stone">
-              Licensed photos — click to use
+              Licensed photos, click to use
             </p>
             <div className="flex flex-wrap gap-2">
               {images.map((url) => (
@@ -238,7 +238,7 @@ export function ImportWorkbench({ base }: { base: ProductInput }) {
                       <p className="font-medium text-forest">{b.result.draft.name || "(untitled)"}</p>
                       <p className="truncate text-xs text-stone">{b.result.draft.shortDescription}</p>
                       <p className="mt-0.5 text-xs text-stone">
-                        {b.result.draft.supplier || "—"}
+                        {b.result.draft.supplier || "-"}
                         {b.result.draft.daysToMaturity && ` · ${b.result.draft.daysToMaturity} days`}
                       </p>
                       {b.result.notes.length > 0 && (
@@ -248,14 +248,14 @@ export function ImportWorkbench({ base }: { base: ProductInput }) {
                   </>
                 ) : (
                   <div className="flex-1 text-xs text-clay">
-                    Couldn&apos;t draft {b.url} — {b.error}
+                    Couldn&apos;t draft {b.url}, {b.error}
                   </div>
                 )}
               </li>
             ))}
           </ul>
           <p className="mt-3 text-xs text-stone">
-            Created products are disabled — review, set price &amp; stock, then enable from the product list.
+            Created products are disabled, review, set price &amp; stock, then enable from the product list.
           </p>
         </section>
       )}

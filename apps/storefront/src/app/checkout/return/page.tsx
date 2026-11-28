@@ -30,7 +30,7 @@ export default async function CheckoutReturnPage({
       <p className="text-5xl">🌱</p>
       <h1 className="mt-4 font-display text-4xl font-semibold text-forest">Thank you!</h1>
       <p className="mt-3 text-stone">
-        Your order is confirmed{email ? <> — a receipt is on its way to <strong>{email}</strong></> : null}.
+        Your order is confirmed{email ? <>, a receipt is on its way to <strong>{email}</strong></> : null}.
       </p>
       <p className="mt-2 text-lg font-semibold text-ink">{formatPrice(total)}</p>
       <Link

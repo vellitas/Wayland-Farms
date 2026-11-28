@@ -9,7 +9,7 @@ export async function SiteFooter() {
         <div>
           <span className="font-display text-xl font-semibold text-forest">Wayland Farms</span>
           <p className="mt-3 max-w-xs text-sm text-stone">
-            Rare, heirloom, and organic seeds — selected for flavor, color, and the home garden.
+            Rare, heirloom, and organic seeds, selected for flavor, color, and the home garden.
           </p>
         </div>
         <nav>

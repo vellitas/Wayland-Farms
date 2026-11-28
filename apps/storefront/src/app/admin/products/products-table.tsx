@@ -139,8 +139,8 @@ export function ProductsTable({ products }: { products: AdminProduct[] }) {
                 </select>
               </td>
               <td className="px-2 py-2 text-right">{formatPrice(p.priceCents)}</td>
-              <td className="px-2 py-2 text-right">{p.units || "—"}</td>
-              <td className="px-2 py-2 text-right">{p.revenueCents ? formatPrice(p.revenueCents) : "—"}</td>
+              <td className="px-2 py-2 text-right">{p.units || "-"}</td>
+              <td className="px-2 py-2 text-right">{p.revenueCents ? formatPrice(p.revenueCents) : "-"}</td>
               <td className="px-4 py-2 text-right">
                 <button
                   onClick={() => run(() => setProductEnabled(p.id, !p.enabled))}

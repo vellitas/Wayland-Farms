@@ -31,7 +31,7 @@ function NotifyWhenInStock({ productId }: { productId: string }) {
 
   return (
     <div>
-      <p className="mb-2 text-sm text-stone">Sold out for the season — get an email when it returns.</p>
+      <p className="mb-2 text-sm text-stone">Sold out for the season, get an email when it returns.</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();

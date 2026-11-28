@@ -15,13 +15,13 @@ export async function POST(req: Request) {
 
   let event: Stripe.Event;
   try {
-    // Async variant — required in edge/worker crypto; works in Node too.
+    // Async variant, required in edge/worker crypto; works in Node too.
     event = await stripe.webhooks.constructEventAsync(body, sig, secret);
   } catch (err) {
     return new Response(`Invalid signature: ${(err as Error).message}`, { status: 400 });
   }
 
-  // `completed` ≠ paid — guard on payment_status.
+  // `completed` ≠ paid, guard on payment_status.
   if (event.type === "checkout.session.completed") {
     const session = event.data.object;
     if (session.payment_status === "paid") {
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     try {
       await recordAbandoned(event.data.object.id);
     } catch (err) {
-      console.error("abandoned cart error:", err); // non-critical — don't force a retry
+      console.error("abandoned cart error:", err); // non-critical, don't force a retry
     }
   }
 
@@ -58,7 +58,7 @@ async function recordAbandoned(sessionId: string) {
   const items = session.line_items?.data ?? [];
   const summary = items.map((li) => `${li.quantity ?? 1}× ${li.description ?? "item"}`).join(", ").slice(0, 300);
 
-  // Idempotent — only email the first time we see this expired session.
+  // Idempotent, only email the first time we see this expired session.
   const [row] = await db
     .insert(schema.abandonedCarts)
     .values({
@@ -108,7 +108,7 @@ async function fulfill(sessionId: string) {
     .onConflictDoUpdate({ target: schema.customers.email, set: { email } })
     .returning({ id: schema.customers.id });
 
-  // Shipping address (API has shifted this field across versions — read defensively).
+  // Shipping address (API has shifted this field across versions, read defensively).
   const ship =
     (session as unknown as { shipping_details?: { name?: string; address?: Addr } })
       .shipping_details ??

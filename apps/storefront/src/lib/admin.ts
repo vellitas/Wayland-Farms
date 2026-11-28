@@ -12,7 +12,7 @@ const SOURCE_NAMES: Record<string, string> = {
 };
 
 export function skuSource(sku: string): { code: string; name: string } {
-  const code = (sku.split(".")[0] ?? "").toUpperCase().replace(/[^A-Z]/g, "") || "—";
+  const code = (sku.split(".")[0] ?? "").toUpperCase().replace(/[^A-Z]/g, "") || "-";
   return { code, name: SOURCE_NAMES[code] ?? code };
 }
 

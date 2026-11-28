@@ -12,7 +12,7 @@ const ALLOW = (process.env.ADMIN_EMAILS ?? "")
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
 
-  // 1) Legacy Ecwid URL → new URL (301). No DB/auth — just a map lookup.
+  // 1) Legacy Ecwid URL → new URL (301). No DB/auth, just a map lookup.
   const dest = resolveLegacyRedirect(path);
   if (dest) {
     const url = request.nextUrl.clone();
@@ -21,7 +21,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url, 301);
   }
 
-  // 2) Admin auth gate — the only path that needs Supabase.
+  // 2) Admin auth gate, the only path that needs Supabase.
   if (path.startsWith("/admin") && !path.startsWith("/admin/login")) {
     let response = NextResponse.next({ request });
     const supabase = createServerClient(SUPABASE_URL, SUPABASE_KEY, {

@@ -26,7 +26,7 @@ export default async function HomePage() {
               <em className="font-normal italic text-moss">story</em> worth growing.
             </h1>
             <p className="mt-6 max-w-md text-lg leading-relaxed text-stone">
-              Rare chiles, heirloom tomatoes, and open-pollinated vegetables —
+              Rare chiles, heirloom tomatoes, and open-pollinated vegetables -
               hand-selected for flavor, color, and the home garden.
             </p>
             <div className="mt-9 flex flex-wrap gap-3">
@@ -51,7 +51,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Credibility band — real catalog figures */}
+      {/* Credibility band, real catalog figures */}
       <section className="border-y border-sand bg-cream">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-10 gap-y-2 px-4 py-6 text-sm text-forest">
           <span><strong className="font-semibold">1,000+</strong> seed varieties</span>
@@ -64,7 +64,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Seasonal campaign feature — 2026 Year of the Hot Pepper */}
+      {/* Seasonal campaign feature, 2026 Year of the Hot Pepper */}
       <section className="mx-auto max-w-7xl px-4 py-20">
         <div className="grid items-center gap-10 rounded-card bg-forest px-8 py-12 text-cream md:grid-cols-[1fr_1.2fr] md:px-14">
           <div>
@@ -74,7 +74,7 @@ export default async function HomePage() {
           </div>
           <div>
             <p className="text-lg leading-relaxed text-cream/85">
-              The garden world has named 2026 the Year of the Hot Pepper — and with 200+ rare and
+              The garden world has named 2026 the Year of the Hot Pepper, and with 200+ rare and
               heirloom chiles, from smoky pasillas to fierce superhots, this is the collection we
               were built for. Start them indoors now for a season of heat.
             </p>
@@ -90,7 +90,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Shop by crop — image tiles */}
+      {/* Shop by crop, image tiles */}
       <section className="mx-auto max-w-7xl px-4 pb-6">
         <div className="flex items-end justify-between">
           <div>

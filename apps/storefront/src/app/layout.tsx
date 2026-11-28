@@ -22,7 +22,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Wayland Farms — Heirloom & Organic Seeds",
+    default: "Wayland Farms, Heirloom & Organic Seeds",
     template: "%s · Wayland Farms",
   },
   description:
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
-    title: "Wayland Farms — Heirloom & Organic Seeds",
+    title: "Wayland Farms, Heirloom & Organic Seeds",
     description: "Rare, heirloom, and organic seeds. Hand-selected for flavor, color, and the home garden.",
   },
 };

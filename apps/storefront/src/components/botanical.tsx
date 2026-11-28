@@ -1,4 +1,4 @@
-/** Botanical line-art accents — decorative, editorial flourishes. */
+/** Botanical line-art accents, decorative, editorial flourishes. */
 
 export function Sprig({ className }: { className?: string }) {
   return (
@@ -11,7 +11,7 @@ export function Sprig({ className }: { className?: string }) {
   );
 }
 
-/** A thin centered rule with a sprig in the middle — section divider. */
+/** A thin centered rule with a sprig in the middle, section divider. */
 export function BotanicalRule({ className }: { className?: string }) {
   return (
     <div className={`flex items-center justify-center gap-4 ${className ?? ""}`} aria-hidden>

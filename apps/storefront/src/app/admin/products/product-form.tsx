@@ -7,7 +7,7 @@ import { SUPPLIERS } from "@/lib/suppliers";
 import { createProduct, updateProduct, uploadProductImage, type ProductInput } from "../actions";
 
 const SUN: [string, string][] = [
-  ["", "—"],
+  ["", "-"],
   ["full_sun", "Full sun"],
   ["part_sun", "Part sun"],
   ["part_shade", "Part shade"],
@@ -16,6 +16,27 @@ const SUN: [string, string][] = [
 
 const input = "w-full rounded-lg border border-sand bg-white px-3 py-2 text-sm outline-none focus:border-moss";
 const lbl = "block text-xs font-medium uppercase tracking-wide text-stone mb-1";
+
+// Module-scoped so its identity is stable across renders. (Defining it inside
+// ProductForm made React remount the input on every keystroke, dropping focus.)
+function Field({
+  label,
+  type = "text",
+  value,
+  onChange,
+}: {
+  label: string;
+  type?: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div>
+      <label className={lbl}>{label}</label>
+      <input type={type} value={value} onChange={(e) => onChange(e.target.value)} className={input} />
+    </div>
+  );
+}
 
 export function ProductForm({ productId, initial }: { productId?: string; initial: ProductInput }) {
   const router = useRouter();
@@ -63,39 +84,27 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
       }
     });
 
-  const Field = ({ k, label, type = "text" }: { k: keyof ProductInput; label: string; type?: string }) => (
-    <div>
-      <label className={lbl}>{label}</label>
-      <input
-        type={type}
-        value={form[k] as string}
-        onChange={(e) => set(k, e.target.value as ProductInput[typeof k])}
-        className={input}
-      />
-    </div>
-  );
-
   return (
     <div className="max-w-3xl space-y-8">
       {/* Basics */}
       <section className="rounded-xl border border-sand bg-white p-5">
         <h2 className="mb-4 font-medium text-forest">Basics</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field k="name" label="Name" />
-          <Field k="slug" label="Slug (URL)" />
-          <Field k="sku" label="SKU" />
+          <Field label="Name" value={form.name} onChange={(v) => set("name", v)} />
+          <Field label="Slug (URL)" value={form.slug} onChange={(v) => set("slug", v)} />
+          <Field label="SKU" value={form.sku} onChange={(v) => set("sku", v)} />
           <div>
             <label className={lbl}>Supplier</label>
             <select value={form.supplier} onChange={(e) => set("supplier", e.target.value)} className={input}>
-              <option value="">—</option>
+              <option value="">-</option>
               {SUPPLIERS.map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
           </div>
-          <Field k="price" label="Price ($)" type="number" />
-          <Field k="compareAt" label="Compare-at ($)" type="number" />
-          <Field k="stock" label="Stock" type="number" />
+          <Field label="Price ($)" type="number" value={form.price} onChange={(v) => set("price", v)} />
+          <Field label="Compare-at ($)" type="number" value={form.compareAt} onChange={(v) => set("compareAt", v)} />
+          <Field label="Stock" type="number" value={form.stock} onChange={(v) => set("stock", v)} />
         </div>
         <div className="mt-4 flex gap-6">
           <label className="flex items-center gap-2 text-sm">
@@ -126,7 +135,7 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
             <textarea value={form.description} onChange={(e) => set("description", e.target.value)} rows={6} className={input} />
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field k="daysToMaturity" label="Days to maturity" type="number" />
+            <Field label="Days to maturity" type="number" value={form.daysToMaturity} onChange={(v) => set("daysToMaturity", v)} />
             <div>
               <label className={lbl}>Sun</label>
               <select value={form.sun} onChange={(e) => set("sun", e.target.value)} className={input}>
@@ -135,8 +144,8 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
                 ))}
               </select>
             </div>
-            <Field k="hardinessZones" label="Hardiness zones" />
-            <Field k="latinName" label="Latin name" />
+            <Field label="Hardiness zones" value={form.hardinessZones} onChange={(v) => set("hardinessZones", v)} />
+            <Field label="Latin name" value={form.latinName} onChange={(v) => set("latinName", v)} />
           </div>
           <div>
             <label className={lbl}>Primary image URL</label>
@@ -178,7 +187,7 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
       <section className="rounded-xl border border-sand bg-white p-5">
         <h2 className="mb-4 font-medium text-forest">SEO</h2>
         <div className="space-y-4">
-          <Field k="seoTitle" label="SEO title" />
+          <Field label="SEO title" value={form.seoTitle} onChange={(v) => set("seoTitle", v)} />
           <div>
             <label className={lbl}>SEO description</label>
             <textarea value={form.seoDescription} onChange={(e) => set("seoDescription", e.target.value)} rows={2} className={input} />

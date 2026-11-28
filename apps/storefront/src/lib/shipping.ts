@@ -4,7 +4,7 @@
  *
  * Strategy (per the owner): offer a cheap untracked first-class option to lift
  * conversion, with a tracked option always available. Above a value threshold,
- * only tracked ships — proof of delivery protects higher-value orders from
+ * only tracked ships, proof of delivery protects higher-value orders from
  * fraudulent "never arrived" refunds.
  *
  * Edit these constants to retune rates.
@@ -19,7 +19,7 @@ export type ShippingTier = {
 
 const FIRST_CLASS: ShippingTier = {
   id: "first_class",
-  label: "First-Class Mail — no tracking",
+  label: "First-Class Mail, no tracking",
   amountCents: 200,
   minDays: 3,
   maxDays: 8,
@@ -27,7 +27,7 @@ const FIRST_CLASS: ShippingTier = {
 
 const TRACKED: ShippingTier = {
   id: "tracked",
-  label: "USPS Ground Advantage — tracked",
+  label: "USPS Ground Advantage, tracked",
   amountCents: 550,
   minDays: 3,
   maxDays: 7,

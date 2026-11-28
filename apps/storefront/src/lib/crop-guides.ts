@@ -25,7 +25,7 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
     spacing: "18–24 in",
     depth: "¼ in",
     tips: [
-      "Peppers germinate slowly — bottom heat (80–85°F) speeds it up considerably.",
+      "Peppers germinate slowly, bottom heat (80–85°F) speeds it up considerably.",
       "Transplant out only once nights stay above 55°F and soil is warm.",
       "Harvest green for milder flavor, or let ripen fully for maximum heat and sweetness.",
     ],
@@ -39,7 +39,7 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
     spacing: "24–36 in",
     depth: "¼ in",
     tips: [
-      "Bury transplants deep — roots form along the buried stem for a stronger plant.",
+      "Bury transplants deep, roots form along the buried stem for a stronger plant.",
       "Stake or cage indeterminate varieties; water consistently to prevent cracking and blossom-end rot.",
     ],
   },
@@ -52,7 +52,7 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
     spacing: "24–36 in",
     depth: "¼ in",
     tips: [
-      "Plant at least two — tomatillos need a second plant to set fruit.",
+      "Plant at least two, tomatillos need a second plant to set fruit.",
       "Harvest when the papery husk fills out and splits.",
     ],
   },
@@ -64,7 +64,7 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
     germDays: "7–14 days",
     spacing: "18–24 in",
     depth: "¼ in",
-    tips: ["Loves heat — wait for warm soil before transplanting.", "Harvest young for best texture."],
+    tips: ["Loves heat, wait for warm soil before transplanting.", "Harvest young for best texture."],
   },
   bean: {
     crop: "Beans",
@@ -75,7 +75,7 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
     spacing: "4–6 in",
     depth: "1 in",
     tips: [
-      "Direct sow — beans dislike transplanting.",
+      "Direct sow, beans dislike transplanting.",
       "A legume inoculant improves yield; pick pole beans often to keep them producing.",
     ],
   },
@@ -87,7 +87,7 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
     germDays: "7–14 days",
     spacing: "2–3 in",
     depth: "1 in",
-    tips: ["A cool-season crop — sow as soon as soil can be worked.", "Provide a trellis for climbing types."],
+    tips: ["A cool-season crop, sow as soon as soil can be worked.", "Provide a trellis for climbing types."],
   },
   corn: {
     crop: "Corn",
@@ -98,7 +98,7 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
     depth: "1–1½ in",
     tips: [
       "Plant in blocks of several short rows, not one long row, so it pollinates well.",
-      "Corn is a heavy feeder — give it rich soil and steady water.",
+      "Corn is a heavy feeder, give it rich soil and steady water.",
     ],
   },
   cucurbit: {
@@ -110,7 +110,7 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
     spacing: "18–36 in",
     depth: "1 in",
     tips: [
-      "Warm soil is essential — these resent cold and root disturbance.",
+      "Warm soil is essential, these resent cold and root disturbance.",
       "Need pollinators; avoid spraying open flowers.",
     ],
   },
@@ -122,7 +122,7 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
     germDays: "5–10 days",
     spacing: "18–24 in",
     depth: "¼–½ in",
-    tips: ["Cool-season crops — can be grown spring and fall.", "Keep evenly watered for tender heads and leaves."],
+    tips: ["Cool-season crops, can be grown spring and fall.", "Keep evenly watered for tender heads and leaves."],
   },
   greens: {
     crop: "Leafy Greens",
@@ -132,12 +132,12 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
     germDays: "5–10 days",
     spacing: "6–12 in",
     depth: "¼ in",
-    tips: ["Mostly cool-season — succession sow every 2–3 weeks for a steady supply.", "Harvest outer leaves to extend the plant."],
+    tips: ["Mostly cool-season, succession sow every 2–3 weeks for a steady supply.", "Harvest outer leaves to extend the plant."],
   },
   root: {
     crop: "Root Vegetables",
     sun: "Full sun",
-    startIndoors: "Direct sow — roots dislike transplanting",
+    startIndoors: "Direct sow, roots dislike transplanting",
     germTemp: "45–75°F",
     germDays: "7–21 days",
     spacing: "2–4 in (thinned)",
@@ -157,7 +157,7 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
   herb: {
     crop: "Herbs",
     sun: "Full sun (most)",
-    startIndoors: "Varies by herb — many start 6 weeks early",
+    startIndoors: "Varies by herb, many start 6 weeks early",
     germDays: "7–21 days",
     spacing: "8–12 in",
     depth: "¼ in",
@@ -166,7 +166,7 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
   flower: {
     crop: "Flowers",
     sun: "Full sun (most)",
-    startIndoors: "Varies — many direct sow after frost",
+    startIndoors: "Varies, many direct sow after frost",
     germDays: "7–21 days",
     spacing: "6–18 in",
     depth: "Varies by variety",
@@ -180,7 +180,7 @@ export const CROP_GUIDES: Record<string, CropGuide> = {
     germDays: "14–21 days",
     spacing: "8–10 in",
     depth: "⅛ in (needs light)",
-    tips: ["Slow to start — sow seed shallowly as it needs light to germinate.", "Needs consistent moisture and rich soil."],
+    tips: ["Slow to start, sow seed shallowly as it needs light to germinate.", "Needs consistent moisture and rich soil."],
   },
 };
 

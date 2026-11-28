@@ -19,15 +19,15 @@ export default function PrivacyPage() {
       <h2>Information we collect</h2>
       <ul>
         <li>
-          <strong>Order information</strong> — your name, email, shipping and billing address, and
+          <strong>Order information</strong>, your name, email, shipping and billing address, and
           the items you purchase.
         </li>
         <li>
-          <strong>Payment information</strong> — card payments are processed securely by Stripe.
+          <strong>Payment information</strong>, card payments are processed securely by Stripe.
           We never see or store your full card number.
         </li>
         <li>
-          <strong>Site usage</strong> — basic cookies keep your cart working and help us
+          <strong>Site usage</strong>, basic cookies keep your cart working and help us
           understand how the site is used.
         </li>
       </ul>
@@ -42,9 +42,9 @@ export default function PrivacyPage() {
       <h2>Who we share it with</h2>
       <p>We share information only with the service providers needed to run the store:</p>
       <ul>
-        <li><strong>Stripe</strong> — payment processing.</li>
-        <li><strong>USPS, UPS &amp; EasyPost</strong> — to calculate rates and ship your order.</li>
-        <li><strong>Our hosting and database providers</strong> — to operate the site securely.</li>
+        <li><strong>Stripe</strong>, payment processing.</li>
+        <li><strong>USPS, UPS &amp; EasyPost</strong>, to calculate rates and ship your order.</li>
+        <li><strong>Our hosting and database providers</strong>, to operate the site securely.</li>
       </ul>
 
       <h2>Data retention &amp; your choices</h2>

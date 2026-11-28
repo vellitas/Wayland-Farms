@@ -22,7 +22,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const p = await getProductBySlug(slug);
   if (!p) return { title: "Product" };
-  const description = excerpt(p.description) || `${p.name} — heirloom & rare seeds from Wayland Farms.`;
+  const description = excerpt(p.description) || `${p.name}, heirloom & rare seeds from Wayland Farms.`;
   return {
     title: p.name,
     description,
@@ -103,7 +103,7 @@ export default async function ProductPage({
       </nav>
 
       <div className="mt-6 grid gap-12 md:grid-cols-2">
-        {/* Gallery — framed like the hero */}
+        {/* Gallery, framed like the hero */}
         <div className="relative">
           <div className="absolute -inset-2 -z-10 rounded-[1.1rem] bg-sand/60" />
           <div className="relative aspect-square overflow-hidden rounded-card bg-parchment ring-1 ring-forest/10">
@@ -174,7 +174,7 @@ export default async function ProductPage({
         </section>
       )}
 
-      {/* How to grow — crop-level guidance */}
+      {/* How to grow, crop-level guidance */}
       {guide && (
         <section className="mt-16 rounded-card bg-parchment p-8 md:p-12">
           <p className="eyebrow">Growing guide</p>

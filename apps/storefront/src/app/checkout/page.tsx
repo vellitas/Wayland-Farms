@@ -42,7 +42,7 @@ export default function CheckoutPage() {
   }, [items, shipToZip]);
 
   if (!stripePromise) {
-    return <Notice>Checkout isn’t configured yet — Stripe keys are still being set up.</Notice>;
+    return <Notice>Checkout isn’t configured yet, Stripe keys are still being set up.</Notice>;
   }
   if (!ready) return <Notice>Loading your cart…</Notice>;
   if (count === 0) return <Notice>Your cart is empty.</Notice>;

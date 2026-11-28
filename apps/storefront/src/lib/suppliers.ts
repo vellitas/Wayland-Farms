@@ -1,4 +1,4 @@
-/** Known suppliers — client-safe (no DB imports). Extend as you add wholesalers. */
+/** Known suppliers, client-safe (no DB imports). Extend as you add wholesalers. */
 export const SUPPLIERS = [
   "Seed Savers",
   "High Mowing",

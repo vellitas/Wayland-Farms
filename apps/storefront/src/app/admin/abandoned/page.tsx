@@ -48,7 +48,7 @@ export default async function AbandonedCartsPage() {
                       <span className="text-ink">{c.email}</span>
                     </td>
                     <td className="max-w-xs px-2 py-2.5">
-                      <span className="block truncate text-stone">{c.itemsSummary ?? "—"}</span>
+                      <span className="block truncate text-stone">{c.itemsSummary ?? "-"}</span>
                     </td>
                     <td className="px-2 py-2.5 text-right font-medium">{formatPrice(c.amountTotalCents)}</td>
                     <td className="px-2 py-2.5 text-stone">
@@ -69,7 +69,7 @@ export default async function AbandonedCartsPage() {
                           {c.emailedAt ? "Emailed · open" : "Open"} ↗
                         </a>
                       ) : (
-                        <span className="text-xs text-stone">—</span>
+                        <span className="text-xs text-stone">-</span>
                       )}
                     </td>
                   </tr>

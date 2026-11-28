@@ -9,7 +9,7 @@ import type { ProductInput } from "@/app/admin/actions";
  * Sandia) and/or raw pasted page text. We fetch what we can, strip it to text,
  * pull candidate product photos, and hand it to Claude, which extracts the
  * structured seed facts AND rewrites the listing in Wayland Farms' premium,
- * fact-based voice — returning JSON that maps onto the Add-Product form.
+ * fact-based voice, returning JSON that maps onto the Add-Product form.
  *
  * Guardrails baked into the prompt: no invented facts (owner has flagged false
  * claims before), leave unknown fields blank, premium/authoritative positioning.
@@ -55,7 +55,7 @@ function extractImages(html: string, base: string): string[] {
     const abs = m?.[1] ? absolutize(m[1], base) : null;
     if (abs) out.add(abs);
   }
-  // Product gallery <img> tags — prefer ones that look like real photos (jpg/png/webp).
+  // Product gallery <img> tags, prefer ones that look like real photos (jpg/png/webp).
   const imgs = html.match(/<img[^>]+(?:src|data-src)=["']([^"']+\.(?:jpe?g|png|webp)[^"']*)["']/gi) ?? [];
   for (const tag of imgs) {
     const m = tag.match(/(?:src|data-src)=["']([^"']+)["']/i);
@@ -103,13 +103,14 @@ async function fetchSource(url: string): Promise<FetchedSource> {
 const SYSTEM_PROMPT = `You are the catalog editor for Wayland Farms (brand name "Wayland Chiles"), a premium, authoritative seed company. You turn raw supplier product-page content into polished, accurate listings for our store.
 
 POSITIONING
-- Premium and authoritative — NOT lowest-price. We sell quality and expertise.
+- Premium and authoritative, NOT lowest-price. We sell quality and expertise.
 - Editorial-botanical voice: warm, knowledgeable, confident, concise. Never hype or salesy ("amazing!!", "best ever"). Write like a seasoned grower who respects the reader.
+- NEVER use em-dashes (the "—" character). Use commas, colons, semicolons, parentheses, or separate sentences instead.
 
 ACCURACY (hard rules)
 - Use ONLY facts present in the supplied source content. NEVER invent days to maturity, spacing, zones, latin names, flavor, heat level, or provenance.
 - If a fact is not in the source, leave that field as an empty string "". Do not guess.
-- You may rephrase, enrich, and organize facts into better prose — but every claim must trace to the source.
+- You may rephrase, enrich, and organize facts into better prose, but every claim must trace to the source.
 - Do not mention the supplier, competitor brand names, prices, shipping, or "organic" certification claims unless clearly stated in the source.
 
 OUTPUT FIELDS
@@ -128,7 +129,7 @@ OUTPUT FIELDS
 - suggestedSlug: lowercase, hyphenated, SEO-friendly (e.g. "jimmy-nardello-sweet-pepper").
 - notes: array of short strings flagging anything uncertain, missing, or that the editor should verify. Empty array if nothing.
 
-The spacing/germination/provenance facts should ALSO be reflected inside the description HTML where natural — the discrete fields are for the editor's reference.`;
+The spacing/germination/provenance facts should ALSO be reflected inside the description HTML where natural, the discrete fields are for the editor's reference.`;
 
 const SCHEMA = {
   type: "object",
@@ -198,7 +199,7 @@ export async function runImport({ urls, text, licensed, base }: ImportArgs): Pro
       parts.push(`=== Source: ${f.url} ===\n${f.text}`);
     } else {
       notes.push(
-        `Couldn't fetch ${f.url}${f.status ? ` (HTTP ${f.status})` : ""} — paste that page's text into the box instead.`,
+        `Couldn't fetch ${f.url}${f.status ? ` (HTTP ${f.status})` : ""}, paste that page's text into the box instead.`,
       );
     }
   }
@@ -212,7 +213,7 @@ export async function runImport({ urls, text, licensed, base }: ImportArgs): Pro
   const foundImages = [...new Set(fetched.flatMap((f) => f.images))];
   const images = licensed ? foundImages.slice(0, 8) : [];
   if (foundImages.length > 0 && !licensed) {
-    notes.push(`${foundImages.length} photo(s) found — check the license box to use them.`);
+    notes.push(`${foundImages.length} photo(s) found, check the license box to use them.`);
   }
 
   const response = await client.messages.create({
@@ -230,7 +231,7 @@ export async function runImport({ urls, text, licensed, base }: ImportArgs): Pro
       {
         role: "user",
         content:
-          "Extract and rewrite a Wayland Farms seed listing from the supplier content below. Follow every accuracy rule — leave unknown fields blank.\n\n" +
+          "Extract and rewrite a Wayland Farms seed listing from the supplier content below. Follow every accuracy rule, leave unknown fields blank.\n\n" +
           parts.join("\n\n"),
       },
     ],

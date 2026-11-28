@@ -28,7 +28,7 @@ export default function ReturnsPage() {
       <p>
         If your order arrives damaged, incorrect, or incomplete, <a href={`mailto:${SITE_EMAIL}`}>
         email us</a> within 14 days with your order number and a photo if applicable. We&rsquo;ll
-        replace the item or refund it promptly — no need to return it.
+        replace the item or refund it promptly, no need to return it.
       </p>
 
       <h2>Changed your mind?</h2>
@@ -47,7 +47,7 @@ export default function ReturnsPage() {
       </p>
 
       <p>
-        Questions? <a href={`mailto:${SITE_EMAIL}`}>Contact us</a> — we&rsquo;re happy to help.
+        Questions? <a href={`mailto:${SITE_EMAIL}`}>Contact us</a>, we&rsquo;re happy to help.
       </p>
     </PolicyPage>
   );

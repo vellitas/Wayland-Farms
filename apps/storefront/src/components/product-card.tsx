@@ -29,7 +29,7 @@ export function ProductCard({ product }: { product: Product }) {
       </div>
 
       <div className="flex flex-1 flex-col p-4">
-        {/* Spec row on the card — the thing Johnny's hides. */}
+        {/* Spec row on the card, the thing Johnny's hides. */}
         <div className="mb-1.5 flex flex-wrap gap-1.5 text-[11px]">
           {product.organic && (
             <span className="rounded-full bg-moss/10 px-2 py-0.5 font-medium text-moss-600">Organic</span>
