@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { db, eq, inArray, schema } from "@wayland/db";
+import { db, eq, inArray, schema, sql } from "@wayland/db";
 import { createClient, isAllowedAdmin } from "@/lib/supabase/server";
+import { buyLabel } from "@/lib/easypost";
+import { toParcelOunces } from "@/lib/shipping";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -66,6 +68,51 @@ export async function updateOrder(
     .where(eq(schema.orders.id, orderId));
   revalidatePath(`/admin/orders/${orderId}`);
   revalidatePath("/admin/orders");
+}
+
+export async function buyOrderLabel(
+  orderId: string,
+): Promise<{ ok: boolean; error?: string; labelUrl?: string; tracking?: string }> {
+  await requireAdmin();
+  const order = await db.query.orders.findFirst({ where: eq(schema.orders.id, orderId) });
+  if (!order) return { ok: false, error: "Order not found." };
+
+  const addr = order.shippingAddress;
+  const w = await db.execute(sql`
+    select coalesce(sum(it.quantity * coalesce(v.weight_grams, 2)), 0)::int grams
+    from order_items it
+    left join lateral (select weight_grams from variants v where v.product_id = it.product_id limit 1) v on true
+    where it.order_id = ${orderId}`);
+  const grams = Number((w as unknown as { grams: number }[])[0]?.grams ?? 0) || 56;
+
+  const result = await buyLabel(
+    {
+      name: order.shippingName ?? addr?.name,
+      street1: addr?.street1,
+      street2: addr?.street2,
+      city: addr?.city,
+      state: addr?.state,
+      zip: addr?.postalCode,
+      phone: addr?.phone,
+      email: order.email,
+    },
+    toParcelOunces(grams),
+  );
+  if ("error" in result) return { ok: false, error: result.error };
+
+  await db
+    .update(schema.orders)
+    .set({
+      trackingNumber: result.trackingCode,
+      shippingLabelUrl: result.labelUrl,
+      shippingMethod: `${result.carrier} ${result.service}`,
+      fulfillmentStatus: "shipped",
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.orders.id, orderId));
+  revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/admin/orders");
+  return { ok: true, labelUrl: result.labelUrl, tracking: result.trackingCode };
 }
 
 export async function signOut() {

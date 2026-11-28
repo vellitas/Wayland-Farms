@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { db, eq, schema } from "@wayland/db";
 import { formatPrice } from "@/lib/format";
 import { FulfillmentForm } from "./fulfillment-form";
+import { LabelPanel } from "./label-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -68,17 +69,24 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           </section>
         </div>
 
-        {/* Fulfillment controls */}
-        <FulfillmentForm
-          orderId={order.id}
-          initial={{
-            fulfillmentStatus: order.fulfillmentStatus,
-            paymentStatus: order.paymentStatus,
-            trackingNumber: order.trackingNumber ?? "",
-            shippingMethod: order.shippingMethod ?? "",
-            staffNote: order.staffNote ?? "",
-          }}
-        />
+        {/* Fulfillment + label controls */}
+        <div className="space-y-6">
+          <LabelPanel
+            orderId={order.id}
+            labelUrl={order.shippingLabelUrl}
+            tracking={order.trackingNumber}
+          />
+          <FulfillmentForm
+            orderId={order.id}
+            initial={{
+              fulfillmentStatus: order.fulfillmentStatus,
+              paymentStatus: order.paymentStatus,
+              trackingNumber: order.trackingNumber ?? "",
+              shippingMethod: order.shippingMethod ?? "",
+              staffNote: order.staffNote ?? "",
+            }}
+          />
+        </div>
       </div>
     </div>
   );

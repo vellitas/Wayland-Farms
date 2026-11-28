@@ -37,6 +37,7 @@ export const orders = pgTable("orders", {
   billingAddress: jsonb("billing_address").$type<Address>(),
   shippingMethod: text("shipping_method"),
   trackingNumber: text("tracking_number"),
+  shippingLabelUrl: text("shipping_label_url"), // EasyPost postage label (PDF/PNG)
   customerNote: text("customer_note"),
   staffNote: text("staff_note"),
 

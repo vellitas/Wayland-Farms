@@ -14,7 +14,12 @@
     "STRIPE_WEBHOOK_SECRET",
     "ADMIN_EMAILS",
     "EASYPOST_API_KEY",
-    "SHIP_FROM_ZIP"
+    "SHIP_FROM_ZIP",
+    "SHIP_FROM_NAME",
+    "SHIP_FROM_STREET1",
+    "SHIP_FROM_CITY",
+    "SHIP_FROM_STATE",
+    "SHIP_FROM_PHONE"
   ],
   "tasks": {
     "dev": {

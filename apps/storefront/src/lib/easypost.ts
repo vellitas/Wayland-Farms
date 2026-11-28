@@ -29,6 +29,93 @@ function label(carrier: string, service: string): string {
   return `${c} ${s}`;
 }
 
+function fromAddress() {
+  const { SHIP_FROM_STREET1, SHIP_FROM_CITY, SHIP_FROM_STATE } = process.env;
+  if (!FROM_ZIP || !SHIP_FROM_STREET1 || !SHIP_FROM_CITY || !SHIP_FROM_STATE) return null;
+  return {
+    name: process.env.SHIP_FROM_NAME || "Wayland Farms",
+    street1: SHIP_FROM_STREET1,
+    city: SHIP_FROM_CITY,
+    state: SHIP_FROM_STATE,
+    zip: FROM_ZIP,
+    country: "US",
+    phone: process.env.SHIP_FROM_PHONE || undefined,
+  };
+}
+
+export type ToAddress = {
+  name?: string;
+  street1?: string;
+  street2?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  phone?: string;
+  email?: string;
+};
+
+export type LabelResult = {
+  trackingCode: string;
+  labelUrl: string;
+  carrier: string;
+  service: string;
+  rateCents: number;
+};
+
+/** Buy the cheapest tracked label for an order. Test key → free test label. */
+export async function buyLabel(
+  to: ToAddress,
+  weightOz: number,
+): Promise<LabelResult | { error: string }> {
+  if (!KEY) return { error: "EasyPost is not configured." };
+  const from = fromAddress();
+  if (!from) return { error: "Ship-from address is not configured (SHIP_FROM_* in .env)." };
+  if (!to.zip || !to.street1) return { error: "Order has no shipping address to ship to." };
+
+  const auth = "Basic " + Buffer.from(`${KEY}:`).toString("base64");
+  try {
+    const createRes = await fetch("https://api.easypost.com/v2/shipments", {
+      method: "POST",
+      headers: { Authorization: auth, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        shipment: {
+          to_address: { country: "US", ...to },
+          from_address: from,
+          parcel: { weight: Math.max(1, Math.round(weightOz)) },
+        },
+      }),
+    });
+    const shipment = await createRes.json();
+    if (!createRes.ok) return { error: JSON.stringify(shipment).slice(0, 180) };
+
+    const rates = ((shipment.rates ?? []) as { id: string; carrier: string; service: string; rate: string }[])
+      .filter((r) => !EXCLUDE.test(r.service))
+      .map((r) => ({ ...r, cents: Math.round(parseFloat(r.rate) * 100) }))
+      .filter((r) => r.cents > 0)
+      .sort((a, b) => a.cents - b.cents);
+    const chosen = rates[0];
+    if (!chosen) return { error: "No purchasable rate found for this order." };
+
+    const buyRes = await fetch(`https://api.easypost.com/v2/shipments/${shipment.id}/buy`, {
+      method: "POST",
+      headers: { Authorization: auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ rate: { id: chosen.id } }),
+    });
+    const bought = await buyRes.json();
+    if (!buyRes.ok) return { error: JSON.stringify(bought).slice(0, 180) };
+
+    return {
+      trackingCode: bought.tracking_code,
+      labelUrl: bought.postage_label?.label_url,
+      carrier: chosen.carrier.replace(/Default$/, ""),
+      service: chosen.service,
+      rateCents: chosen.cents,
+    };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
 export async function getLiveRates(toZip: string, weightOz: number): Promise<RateOption[]> {
   if (!KEY || !FROM_ZIP || !/^\d{5}$/.test(toZip)) return [];
   try {
