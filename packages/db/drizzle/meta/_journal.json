@@ -29,6 +29,13 @@
       "when": 1795888465609,
       "tag": "0003_perpetual_human_cannonball",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795888874819,
+      "tag": "0004_absent_nekra",
+      "breakpoints": true
     }
   ]
 }

@@ -75,6 +75,8 @@ export async function POST(req: Request) {
     mode: "payment",
     line_items: lineItems,
     allow_promotion_codes: true,
+    // Abandoned-cart recovery: expired sessions get a recovery URL we email.
+    after_expiration: { recovery: { enabled: true, allow_promotion_codes: true } },
     // Stripe Tax: calculates per destination; seed category set in dashboard
     // handles state exemptions (e.g. FL exempts food-producing seeds).
     automatic_tax: { enabled: true },

@@ -100,6 +100,23 @@ export async function sendOrderConfirmation(o: EmailOrder) {
   await send(o.email, `Your Wayland Farms order #${o.orderNumber}`, html);
 }
 
+export async function sendCartRecovery(args: {
+  email: string;
+  recoveryUrl: string;
+  itemsSummary?: string | null;
+  totalCents: number;
+}) {
+  const summary = args.itemsSummary
+    ? `<p style="font-size:14px;color:#3a4a40;margin:0 0 20px;">In your cart: <strong>${escapeHtml(args.itemsSummary)}</strong> · ${formatPrice(args.totalCents)}</p>`
+    : "";
+  const html = layout(
+    `You left some seeds behind 🌱`,
+    `Your cart is saved and ready whenever you are. Varieties can sell out between seasons, so we wanted to make it easy to pick up where you left off.`,
+    `${summary}<a href="${args.recoveryUrl}" style="display:inline-block;background:#33563b;color:#faf8f2;text-decoration:none;font-size:15px;font-weight:600;padding:12px 28px;border-radius:999px;">Complete your order</a>`,
+  );
+  await send(args.email, `Your Wayland Farms cart is waiting`, html);
+}
+
 export async function sendBackInStock(args: { email: string; productName: string; url: string }) {
   const html = layout(
     `It's back in stock 🌱`,

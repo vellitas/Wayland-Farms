@@ -1,7 +1,7 @@
 import type Stripe from "stripe";
-import { db, eq, schema, sql } from "@wayland/db";
+import { db, and, eq, isNull, schema, sql } from "@wayland/db";
 import { getStripe } from "@/lib/stripe";
-import { sendOrderConfirmation } from "@/lib/email";
+import { sendOrderConfirmation, sendCartRecovery } from "@/lib/email";
 
 export const runtime = "nodejs";
 
@@ -34,7 +34,46 @@ export async function POST(req: Request) {
     }
   }
 
+  // Abandoned cart: session expired without payment → send a recovery email.
+  if (event.type === "checkout.session.expired") {
+    try {
+      await recordAbandoned(event.data.object.id);
+    } catch (err) {
+      console.error("abandoned cart error:", err); // non-critical — don't force a retry
+    }
+  }
+
   return new Response("ok");
+}
+
+async function recordAbandoned(sessionId: string) {
+  const stripe = getStripe();
+  const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ["line_items"] });
+  if (session.payment_status === "paid") return;
+
+  const email = session.customer_details?.email;
+  const recoveryUrl = session.after_expiration?.recovery?.url ?? null;
+  if (!email || !recoveryUrl) return; // no email entered / nothing to recover
+
+  const items = session.line_items?.data ?? [];
+  const summary = items.map((li) => `${li.quantity ?? 1}× ${li.description ?? "item"}`).join(", ").slice(0, 300);
+
+  // Idempotent — only email the first time we see this expired session.
+  const [row] = await db
+    .insert(schema.abandonedCarts)
+    .values({
+      stripeSessionId: session.id,
+      email,
+      amountTotalCents: session.amount_total ?? 0,
+      itemsSummary: summary || null,
+      recoveryUrl,
+    })
+    .onConflictDoNothing({ target: schema.abandonedCarts.stripeSessionId })
+    .returning({ id: schema.abandonedCarts.id });
+  if (!row) return;
+
+  await sendCartRecovery({ email, recoveryUrl, itemsSummary: summary, totalCents: session.amount_total ?? 0 });
+  await db.update(schema.abandonedCarts).set({ emailedAt: new Date() }).where(eq(schema.abandonedCarts.id, row.id));
 }
 
 type Addr = Record<string, string | null | undefined>;
@@ -111,6 +150,12 @@ async function fulfill(sessionId: string) {
     .returning({ id: schema.orders.id });
 
   if (!order) throw new Error("order insert failed");
+
+  // Best-effort: a paid order from this email clears any open recovery records.
+  await db
+    .update(schema.abandonedCarts)
+    .set({ recoveredAt: new Date() })
+    .where(and(eq(schema.abandonedCarts.email, email), isNull(schema.abandonedCarts.recoveredAt)));
 
   const emailItems: { name: string; quantity: number; unitPriceCents: number }[] = [];
   for (const li of session.line_items?.data ?? []) {
