@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ProductForm } from "@/app/admin/products/product-form";
+import { ImportWorkbench } from "@/app/admin/products/import-workbench";
 import type { ProductInput } from "@/app/admin/actions";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +32,7 @@ export default function NewProductPage() {
       <Link href="/admin/products" className="text-sm text-stone hover:text-moss">← Products</Link>
       <h1 className="mt-2 font-display text-3xl font-semibold text-forest">New product</h1>
       <div className="mt-6">
-        <ProductForm initial={EMPTY} />
+        <ImportWorkbench base={EMPTY} />
       </div>
     </div>
   );

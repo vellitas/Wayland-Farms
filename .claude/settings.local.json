@@ -15,7 +15,8 @@
       "WebFetch(domain:www.parkseed.com)",
       "WebFetch(domain:www.botanicalinterests.com)",
       "WebFetch(domain:territorialseed.com)",
-      "WebFetch(domain:shop.seedsavers.org)"
+      "WebFetch(domain:shop.seedsavers.org)",
+      "Skill(claude-api)"
     ]
   }
 }

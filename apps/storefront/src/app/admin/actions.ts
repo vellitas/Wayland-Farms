@@ -7,6 +7,8 @@ import { createClient, isAllowedAdmin } from "@/lib/supabase/server";
 import { buyLabel } from "@/lib/easypost";
 import { toParcelOunces } from "@/lib/shipping";
 import { sendShippingNotification } from "@/lib/email";
+import { runImport, type ImportResult } from "@/lib/ai-import";
+import { rehostImage } from "@/lib/storage";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -232,10 +234,61 @@ export async function createProduct(data: ProductInput): Promise<{ id: string }>
     stock: parseInt(data.stock || "0", 10) || 0,
   });
   if (data.imageUrl.trim()) {
-    await db.insert(schema.productImages).values({ productId: p.id, url: data.imageUrl.trim(), position: 0 });
+    // Pull the photo onto our own Storage so we don't depend on a supplier CDN.
+    const original = data.imageUrl.trim();
+    const url = (await rehostImage(original, row.slug)) ?? original;
+    await db.insert(schema.productImages).values({ productId: p.id, url, position: 0 });
   }
   revalidatePath("/admin/products");
   return { id: p.id };
+}
+
+/** Draft several products at once — one per URL (capped). */
+export async function draftProductsBulk(input: {
+  urls: string[];
+  licensed: boolean;
+  base: ProductInput;
+}): Promise<{ url: string; result?: ImportResult; error?: string }[]> {
+  await requireAdmin();
+  const urls = input.urls.map((u) => u.trim()).filter(Boolean).slice(0, 10);
+  const out: { url: string; result?: ImportResult; error?: string }[] = [];
+  const CONCURRENCY = 3;
+  for (let i = 0; i < urls.length; i += CONCURRENCY) {
+    const batch = await Promise.all(
+      urls.slice(i, i + CONCURRENCY).map(async (url) => {
+        try {
+          const result = await runImport({ urls: [url], text: "", licensed: input.licensed, base: input.base });
+          return { url, result };
+        } catch (e) {
+          return { url, error: (e as Error).message };
+        }
+      }),
+    );
+    out.push(...batch);
+  }
+  return out;
+}
+
+/** Create many drafts at once, disabled by default so nothing goes live unreviewed. */
+export async function createProductsBulk(drafts: ProductInput[]): Promise<{ ids: string[] }> {
+  await requireAdmin();
+  const ids: string[] = [];
+  for (const d of drafts) {
+    const { id } = await createProduct({ ...d, enabled: false });
+    ids.push(id);
+  }
+  revalidatePath("/admin/products");
+  return { ids };
+}
+
+export async function draftProductFromSources(input: {
+  urls: string[];
+  text: string;
+  licensed: boolean;
+  base: ProductInput;
+}): Promise<ImportResult> {
+  await requireAdmin();
+  return runImport(input);
 }
 
 export async function deleteOrder(orderId: string) {
