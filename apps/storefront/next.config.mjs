@@ -21,8 +21,10 @@ const nextConfig = {
   transpilePackages: ["@wayland/db"],
   images: {
     remotePatterns: [
-      // Ecwid-hosted product images (temporary — re-hosted to R2/Cloudflare later).
+      // Ecwid CDN (legacy — being migrated off).
       { protocol: "https", hostname: "d2j6dbq0eux0bg.cloudfront.net" },
+      // Supabase Storage (re-hosted product images).
+      { protocol: "https", hostname: "bniyrghidaieoeuzzprv.supabase.co" },
     ],
   },
 };
