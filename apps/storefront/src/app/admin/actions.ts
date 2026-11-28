@@ -2,11 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { db, eq, inArray, schema, sql } from "@wayland/db";
+import { db, and, eq, inArray, isNull, schema, sql } from "@wayland/db";
 import { createClient, isAllowedAdmin } from "@/lib/supabase/server";
 import { buyLabel } from "@/lib/easypost";
 import { toParcelOunces } from "@/lib/shipping";
-import { sendShippingNotification } from "@/lib/email";
+import { sendBackInStock, sendShippingNotification } from "@/lib/email";
+import { SITE_URL } from "@/lib/site";
 import { runImport, type ImportResult } from "@/lib/ai-import";
 import { rehostImage } from "@/lib/storage";
 import { createDiscount, setDiscountActive, type CreateDiscountInput } from "@/lib/discounts";
@@ -202,6 +203,22 @@ function productFields(data: ProductInput) {
   };
 }
 
+/** Email the back-in-stock waitlist for a product, then mark those rows notified. */
+async function notifyRestock(productId: string, name: string, slug: string) {
+  const pending = await db.query.stockNotifications.findMany({
+    where: and(eq(schema.stockNotifications.productId, productId), isNull(schema.stockNotifications.notifiedAt)),
+  });
+  if (pending.length === 0) return;
+  const url = `${SITE_URL}/product/${slug}`;
+  for (const n of pending) {
+    await sendBackInStock({ email: n.email, productName: name, url });
+  }
+  await db
+    .update(schema.stockNotifications)
+    .set({ notifiedAt: new Date() })
+    .where(and(eq(schema.stockNotifications.productId, productId), isNull(schema.stockNotifications.notifiedAt)));
+}
+
 export async function updateProduct(id: string, data: ProductInput) {
   await requireAdmin();
   const { priceCents, row } = productFields(data);
@@ -212,6 +229,10 @@ export async function updateProduct(id: string, data: ProductInput) {
     await db.update(schema.variants).set({ priceCents, stock, updatedAt: new Date() }).where(eq(schema.variants.id, v.id));
   } else {
     await db.insert(schema.variants).values({ productId: id, sku: data.sku || row.slug, name: "Default", priceCents, stock });
+  }
+  // Restock: 0 → positive triggers the waitlist email.
+  if ((v?.stock ?? 0) <= 0 && stock > 0) {
+    await notifyRestock(id, row.name, row.slug);
   }
   revalidatePath("/admin/products");
   revalidatePath(`/admin/products/${id}/edit`);

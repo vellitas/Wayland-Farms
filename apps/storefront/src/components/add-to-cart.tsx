@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useCart } from "@/lib/cart/cart-context";
+import { requestStockNotification } from "@/app/product/actions";
 
 type Props = {
   product: {
@@ -14,19 +15,62 @@ type Props = {
   };
 };
 
+function NotifyWhenInStock({ productId }: { productId: string }) {
+  const [email, setEmail] = useState("");
+  const [pending, start] = useTransition();
+  const [done, setDone] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  if (done) {
+    return (
+      <div className="rounded-xl border border-moss/30 bg-moss/5 px-4 py-3 text-sm text-forest">
+        We&apos;ll email you the moment it&apos;s back. 🌱
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <p className="mb-2 text-sm text-stone">Sold out for the season — get an email when it returns.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setErr(null);
+          start(async () => {
+            const res = await requestStockNotification(productId, email);
+            if (res.ok) setDone(true);
+            else setErr(res.error ?? "Please try again.");
+          });
+        }}
+        className="flex gap-2"
+      >
+        <input
+          type="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="you@email.com"
+          className="min-w-0 flex-1 rounded-full border border-sand bg-white px-4 py-3 text-sm outline-none focus:border-moss"
+        />
+        <button
+          type="submit"
+          disabled={pending}
+          className="shrink-0 rounded-full bg-moss px-5 py-3 text-sm font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50"
+        >
+          {pending ? "…" : "Notify me"}
+        </button>
+      </form>
+      {err && <p className="mt-2 text-sm text-clay">{err}</p>}
+    </div>
+  );
+}
+
 export function AddToCart({ product }: Props) {
   const { add } = useCart();
   const [added, setAdded] = useState(false);
 
   if (!product.inStock) {
-    return (
-      <button
-        disabled
-        className="w-full cursor-not-allowed rounded-full bg-sand px-6 py-3.5 font-medium text-stone"
-      >
-        Sold out — notify me
-      </button>
-    );
+    return <NotifyWhenInStock productId={product.productId} />;
   }
 
   return (

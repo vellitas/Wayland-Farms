@@ -84,12 +84,19 @@ export default async function AdminDashboard() {
                 <li key={p.id}>
                   <Link href={`/admin/products/${p.id}/edit`} className="flex items-center justify-between gap-3 py-2.5 text-sm hover:text-moss">
                     <span className="min-w-0 truncate text-forest">{p.name}</span>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
-                        p.stock === 0 ? "bg-clay/10 text-clay" : "bg-ochre/15 text-ink"
-                      }`}
-                    >
-                      {p.stock === 0 ? "Out" : `${p.stock} left`}
+                    <span className="flex shrink-0 items-center gap-2">
+                      {p.waiting > 0 && (
+                        <span className="rounded-full bg-moss/15 px-2 py-0.5 text-xs font-medium text-moss-600">
+                          {p.waiting} waiting
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                          p.stock === 0 ? "bg-clay/10 text-clay" : "bg-ochre/15 text-ink"
+                        }`}
+                      >
+                        {p.stock === 0 ? "Out" : `${p.stock} left`}
+                      </span>
                     </span>
                   </Link>
                 </li>

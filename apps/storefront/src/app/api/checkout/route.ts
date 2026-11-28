@@ -37,7 +37,10 @@ export async function POST(req: Request) {
     if (!p || !p.enabled) continue;
     const unit = p.priceFromCents ?? p.variants?.[0]?.priceCents ?? 0;
     if (unit <= 0) continue;
-    const qty = Math.max(1, Math.min(99, Math.floor(Number(it.qty) || 1)));
+    // Never oversell: skip sold-out items and clamp qty to what's in stock.
+    const available = p.variants?.[0]?.stock ?? 0;
+    if (available <= 0) continue;
+    const qty = Math.max(1, Math.min(available, 99, Math.floor(Number(it.qty) || 1)));
     subtotalCents += unit * qty;
     totalGrams += (p.variants?.[0]?.weightGrams ?? 28) * qty;
     const image = p.images?.slice().sort((a, b) => a.position - b.position)[0]?.url;

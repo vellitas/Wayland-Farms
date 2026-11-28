@@ -100,6 +100,15 @@ export async function sendOrderConfirmation(o: EmailOrder) {
   await send(o.email, `Your Wayland Farms order #${o.orderNumber}`, html);
 }
 
+export async function sendBackInStock(args: { email: string; productName: string; url: string }) {
+  const html = layout(
+    `It's back in stock 🌱`,
+    `Good news — <strong>${escapeHtml(args.productName)}</strong> is available again. Supplies can be limited, so grab yours while they last.`,
+    `<a href="${args.url}" style="display:inline-block;background:#33563b;color:#faf8f2;text-decoration:none;font-size:15px;font-weight:600;padding:12px 28px;border-radius:999px;">Shop ${escapeHtml(args.productName)}</a>`,
+  );
+  await send(args.email, `Back in stock: ${args.productName}`, html);
+}
+
 export async function sendShippingNotification(o: EmailOrder) {
   const tracking = o.trackingNumber
     ? `<p style="font-size:15px;color:#1b231e;margin:0 0 20px;">Carrier: <strong>${escapeHtml(o.shippingMethod ?? "Shipped")}</strong><br/>Tracking: <strong>${escapeHtml(o.trackingNumber)}</strong></p>`
