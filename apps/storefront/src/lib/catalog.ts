@@ -7,6 +7,7 @@
  */
 import { and, asc, db, eq, ilike, or, schema, sql } from "@wayland/db";
 import type { Category, MaturityBucket, Product, ProductQuery } from "./types";
+import { toParcelOunces } from "./shipping";
 
 const { products, categories, productCategories } = schema;
 
@@ -247,18 +248,30 @@ export type FeedProduct = {
   imageUrl: string | null;
   inStock: boolean;
   categoryName?: string;
+  shippingWeightOz: number; // packaged weight (seed + mailer) for carrier rates
 };
 
 /** Enabled products shaped for the Google Shopping feed. */
 export async function getFeedProducts(): Promise<FeedProduct[]> {
   const [rows, cats] = await Promise.all([
-    db.query.products.findMany({ where: eq(products.enabled, true), with: withRelations }),
+    db.query.products.findMany({
+      where: eq(products.enabled, true),
+      with: {
+        images: { columns: { url: true, position: true } },
+        variants: { columns: { stock: true, priceCents: true, weightGrams: true } },
+        categories: { columns: { categoryId: true } },
+      },
+    }),
     getCategories(),
   ]);
   const catName = new Map(cats.map((c) => [c.id, c.name]));
   return rows.map((row) => {
     const p = toProduct(row as ProductRow);
     const categoryName = p.categoryIds.map((id) => catName.get(id)).find(Boolean) ?? undefined;
+    // Packaged shipping weight: seed content + mailer, in ounces. Falls back to a
+    // typical seed-packet weight if a variant is missing data.
+    const grams = (row.variants?.[0] as { weightGrams?: number } | undefined)?.weightGrams ?? 0;
+    const shippingWeightOz = Math.max(0.3, toParcelOunces(grams > 0 ? grams : 10));
     return {
       sku: p.sku,
       name: p.name,
@@ -268,6 +281,7 @@ export async function getFeedProducts(): Promise<FeedProduct[]> {
       imageUrl: p.imageUrl,
       inStock: p.inStock,
       categoryName,
+      shippingWeightOz,
     };
   });
 }

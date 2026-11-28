@@ -16,6 +16,58 @@ export type JournalPost = {
 
 export const JOURNAL: JournalPost[] = [
   {
+    slug: "year-of-the-hot-pepper-2026",
+    title: "2026 Is the Year of the Hot Pepper — How to Grow It From Seed",
+    dek: "The garden world has crowned 2026 the Year of the Hot Pepper. Here's why chiles are having their moment — and how to grow them well from seed.",
+    date: "2026-11-28",
+    readingMinutes: 6,
+    category: "Peppers",
+    bodyHtml: `
+<p>Each year the gardening world puts a single crop in the spotlight, and for 2026 that crop is the hot pepper. It's a fitting choice: few plants give a home grower so much character from so little space. A single chile plant can carry dozens of fruits, hold them for weeks, and range in flavor from bright and grassy to smoky, fruity, or ferociously hot.</p>
+<p>For a seed house built on rare and heirloom chiles, this is a year worth leaning into — and a good excuse to grow something you can't buy as a transplant. Our <a href="/collections/year-of-the-hot-pepper">2026 hot-pepper collection</a> gathers the varieties our growers reach for most.</p>
+
+<h2>Why grow chiles from seed</h2>
+<p>The peppers worth growing are rarely the ones at the garden center. Regional landraces, family heirlooms carried across generations, and the superhots bred by obsessive hobbyists almost never appear as nursery starts. Seed is the only door to them — and starting your own also lets you grow far more plants, and healthier ones, than a tray of transplants ever could.</p>
+
+<h2>Start early — chiles are the tortoises of the seed tray</h2>
+<p>Peppers germinate slowly and grow slowly, so they need a long runway indoors. Sow about <strong>8 weeks before your average last spring frost</strong> — earlier still for the superhots, which can take three weeks or more just to sprout.</p>
+<ul>
+<li><strong>Warmth is everything.</strong> Chile seed germinates best at a soil temperature of 80–85°F. A seedling heat mat makes the difference between a week and a month.</li>
+<li><strong>Light, then pot up.</strong> Once sprouted, give seedlings bright light to keep them stocky, and move them to larger pots before they become rootbound.</li>
+<li><strong>Harden off.</strong> Over 7–10 days, ease plants into outdoor sun and wind before transplanting — and wait until nights are reliably warm, since cold soil stalls peppers.</li>
+</ul>
+
+<h2>Match the pepper to your kitchen and your climate</h2>
+<p>"Hot pepper" spans an enormous range. Choose for how you'll cook — and for the season you actually have:</p>
+<ul>
+<li><strong>Mild &amp; culinary:</strong> shishito, padrón, poblano, and sweet frying types like Jimmy Nardello — quick to the table and forgiving.</li>
+<li><strong>Classic heat:</strong> jalapeño, serrano, cayenne, and the fruity habaneros and Scotch bonnets that define Caribbean and Mexican cooking.</li>
+<li><strong>Superhot:</strong> ghost (bhut jolokia), fatalii, and the Carolina Reaper — long-season showpieces that need the earliest start and the most patience.</li>
+</ul>
+<blockquote>Short season? Favor earlier-maturing varieties and start them at the front of your calendar. A little season extension — a cloche, a wall that holds heat — goes a long way with peppers.</blockquote>
+
+<p>Ready to plan? Count backward from your frost date with our <a href="/journal/when-to-start-seeds-indoors">seed-starting guide</a>, then browse the <a href="/collections/year-of-the-hot-pepper">collection</a> and pick your heat.</p>
+`,
+    faqs: [
+      {
+        q: "What does \"Year of the Hot Pepper\" mean?",
+        a: "Each year the gardening industry spotlights a specific crop to celebrate and encourage growing it. For 2026 that crop is the hot pepper, putting chiles front and center for home gardeners.",
+      },
+      {
+        q: "When should I start hot pepper seeds indoors?",
+        a: "Sow hot pepper seeds about 8 weeks before your average last spring frost — and even earlier for superhot varieties, which germinate very slowly. Keep the soil at 80–85°F for best germination.",
+      },
+      {
+        q: "Why are my pepper seeds taking so long to germinate?",
+        a: "Peppers need warmth. At cool room temperature they can take weeks or fail entirely; on a heat mat at 80–85°F most sprout within one to two weeks, with superhots sometimes taking three or more.",
+      },
+      {
+        q: "Which hot peppers are easiest for beginners or short seasons?",
+        a: "Jalapeño, serrano, shishito, and padrón are productive, fast, and forgiving. For short seasons, favor earlier-maturing varieties and start them at the very front of your seed-starting calendar.",
+      },
+    ],
+  },
+  {
     slug: "when-to-start-seeds-indoors",
     title: "When to Start Seeds Indoors: A Zone-by-Zone Guide",
     dek: "The single most useful number in seed starting is your last spring frost date. Here's how to count backward from it for every crop.",
