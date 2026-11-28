@@ -28,6 +28,7 @@ export const metadata: Metadata = {
   description:
     "Rare, heirloom, and organic vegetable, chile, and flower seeds. Hand-selected for flavor, color, and the home garden.",
   alternates: { canonical: "/" },
+  verification: { google: "_RPiMHAA7BrQSzaeCBoIR1eMXDFivuUC3pVjmgp489k" },
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
