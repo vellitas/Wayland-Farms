@@ -205,6 +205,40 @@ export async function getFeaturedProducts(limit = 8): Promise<Product[]> {
     .slice(0, limit);
 }
 
+export type FeedProduct = {
+  sku: string;
+  name: string;
+  slug: string;
+  priceCents: number;
+  description: string;
+  imageUrl: string | null;
+  inStock: boolean;
+  categoryName?: string;
+};
+
+/** Enabled products shaped for the Google Shopping feed. */
+export async function getFeedProducts(): Promise<FeedProduct[]> {
+  const [rows, cats] = await Promise.all([
+    db.query.products.findMany({ where: eq(products.enabled, true), with: withRelations }),
+    getCategories(),
+  ]);
+  const catName = new Map(cats.map((c) => [c.id, c.name]));
+  return rows.map((row) => {
+    const p = toProduct(row as ProductRow);
+    const categoryName = p.categoryIds.map((id) => catName.get(id)).find(Boolean) ?? undefined;
+    return {
+      sku: p.sku,
+      name: p.name,
+      slug: p.slug,
+      priceCents: p.priceCents,
+      description: p.description,
+      imageUrl: p.imageUrl,
+      inStock: p.inStock,
+      categoryName,
+    };
+  });
+}
+
 /** Lightweight list for the sitemap — enabled product slugs + last-modified. */
 export async function getAllProductSlugs(): Promise<{ slug: string; updatedAt: Date }[]> {
   const rows = await db.query.products.findMany({
