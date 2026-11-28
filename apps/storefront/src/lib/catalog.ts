@@ -205,6 +205,15 @@ export async function getFeaturedProducts(limit = 8): Promise<Product[]> {
     .slice(0, limit);
 }
 
+/** Lightweight list for the sitemap — enabled product slugs + last-modified. */
+export async function getAllProductSlugs(): Promise<{ slug: string; updatedAt: Date }[]> {
+  const rows = await db.query.products.findMany({
+    where: eq(products.enabled, true),
+    columns: { slug: true, updatedAt: true },
+  });
+  return rows.map((r) => ({ slug: r.slug, updatedAt: r.updatedAt }));
+}
+
 export async function searchProducts(q: string, limit = 24): Promise<Product[]> {
   const needle = q.trim();
   if (!needle) return [];

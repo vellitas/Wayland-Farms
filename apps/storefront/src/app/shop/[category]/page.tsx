@@ -18,7 +18,12 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { category } = await params;
   const cat = await getCategoryBySlug(category);
-  return { title: cat ? cat.name : "Shop" };
+  if (!cat) return { title: "Shop" };
+  return {
+    title: `${cat.name} Seeds`,
+    description: `Shop ${cat.productCount}+ ${cat.name.toLowerCase()} seed varieties — rare, heirloom, and organic selections from Wayland Farms.`,
+    alternates: { canonical: `/shop/${category}` },
+  };
 }
 
 function parseQuery(sp: Record<string, string | string[] | undefined>): ProductQuery {
@@ -53,14 +58,16 @@ export default async function CategoryPage({
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
       <nav className="text-sm text-stone">
-        <a href="/" className="hover:text-moss">Home</a> <span className="px-1">/</span>
+        <a href="/" className="hover:text-moss">Home</a> <span className="px-1.5">/</span>
+        <a href="/shop" className="hover:text-moss">Shop</a> <span className="px-1.5">/</span>
         <span className="text-ink">{cat.name}</span>
       </nav>
 
-      <header className="mt-3 flex flex-wrap items-end justify-between gap-4">
+      <header className="mt-4 flex flex-wrap items-end justify-between gap-4 border-b border-sand pb-6">
         <div>
-          <h1 className="font-display text-4xl font-semibold text-forest">{cat.name}</h1>
-          <p className="mt-1 text-sm text-stone">{products.length} varieties</p>
+          <p className="eyebrow">The catalog</p>
+          <h1 className="mt-2 font-display text-5xl font-semibold">{cat.name}</h1>
+          <p className="mt-2 text-sm text-stone">{products.length} varieties</p>
         </div>
         <SortSelect />
       </header>

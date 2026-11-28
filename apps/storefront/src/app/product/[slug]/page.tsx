@@ -8,8 +8,10 @@ import {
   getProductsInCategory,
 } from "@/lib/catalog";
 import { excerpt, formatPrice } from "@/lib/format";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { ProductCard } from "@/components/product-card";
 import { AddToCart } from "@/components/add-to-cart";
+import { BotanicalRule } from "@/components/botanical";
 
 export async function generateMetadata({
   params,
@@ -19,7 +21,18 @@ export async function generateMetadata({
   const { slug } = await params;
   const p = await getProductBySlug(slug);
   if (!p) return { title: "Product" };
-  return { title: p.name, description: excerpt(p.description) };
+  const description = excerpt(p.description) || `${p.name} — heirloom & rare seeds from Wayland Farms.`;
+  return {
+    title: p.name,
+    description,
+    alternates: { canonical: `/product/${slug}` },
+    openGraph: {
+      type: "website",
+      title: p.name,
+      description,
+      images: p.imageUrl ? [{ url: p.imageUrl }] : undefined,
+    },
+  };
 }
 
 export default async function ProductPage({
@@ -34,59 +47,85 @@ export default async function ProductPage({
   const categories = await getCategories();
   const primaryCat = categories.find((c) => product.categoryIds.includes(c.id));
   const related = primaryCat
-    ? (await getProductsInCategory(primaryCat.id))
-        .filter((p) => p.id !== product.id)
-        .slice(0, 4)
+    ? (await getProductsInCategory(primaryCat.id)).filter((p) => p.id !== product.id).slice(0, 4)
     : [];
 
   const specs: { label: string; value: string }[] = [
     product.daysToMaturity != null
       ? { label: "Days to maturity", value: `${product.daysToMaturity} days` }
       : null,
-    product.organic ? { label: "Growing", value: "Organic" } : null,
+    product.organic ? { label: "Growing", value: "Certified Organic" } : null,
+    primaryCat ? { label: "Type", value: primaryCat.name } : null,
     { label: "SKU", value: product.sku },
   ].filter(Boolean) as { label: string; value: string }[];
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    description: excerpt(product.description) || product.name,
+    image: product.imageUrl ? [product.imageUrl] : undefined,
+    sku: product.sku,
+    brand: { "@type": "Brand", name: SITE_NAME },
+    category: primaryCat?.name,
+    offers: {
+      "@type": "Offer",
+      url: `${SITE_URL}/product/${product.slug}`,
+      priceCurrency: "USD",
+      price: (product.priceCents / 100).toFixed(2),
+      availability: product.inStock
+        ? "https://schema.org/InStock"
+        : "https://schema.org/OutOfStock",
+    },
+  };
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+
       <nav className="text-sm text-stone">
         <Link href="/" className="hover:text-moss">Home</Link>
         {primaryCat && (
           <>
-            <span className="px-1">/</span>
+            <span className="px-1.5">/</span>
             <Link href={`/shop/${primaryCat.slug}`} className="hover:text-moss">{primaryCat.name}</Link>
           </>
         )}
-        <span className="px-1">/</span>
+        <span className="px-1.5">/</span>
         <span className="text-ink">{product.name}</span>
       </nav>
 
-      <div className="mt-6 grid gap-10 md:grid-cols-2">
-        {/* Gallery */}
-        <div className="relative aspect-square overflow-hidden rounded-card border border-sand bg-parchment">
-          {product.imageUrl ? (
-            <Image
-              src={product.imageUrl}
-              alt={product.name}
-              fill
-              sizes="(max-width: 768px) 100vw, 50vw"
-              className="object-cover"
-              priority
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-stone">No image</div>
-          )}
+      <div className="mt-6 grid gap-12 md:grid-cols-2">
+        {/* Gallery — framed like the hero */}
+        <div className="relative">
+          <div className="absolute -inset-2 -z-10 rounded-[1.1rem] bg-sand/60" />
+          <div className="relative aspect-square overflow-hidden rounded-card bg-parchment ring-1 ring-forest/10">
+            {product.imageUrl ? (
+              <Image
+                src={product.imageUrl}
+                alt={product.name}
+                fill
+                sizes="(max-width: 768px) 100vw, 50vw"
+                className="object-cover"
+                priority
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-stone">No image</div>
+            )}
+          </div>
         </div>
 
         {/* Buy box */}
-        <div>
-          {product.organic && (
-            <span className="rounded-full bg-moss/10 px-2.5 py-1 text-xs font-medium text-moss-600">
-              Organic
-            </span>
-          )}
-          <h1 className="mt-3 font-display text-4xl font-semibold text-forest">{product.name}</h1>
-          <p className="mt-3 text-2xl font-semibold text-ink">{formatPrice(product.priceCents)}</p>
+        <div className="md:pt-4">
+          {primaryCat && <p className="eyebrow">{primaryCat.name}</p>}
+          <h1 className="mt-3 font-display text-4xl font-semibold leading-tight md:text-5xl">{product.name}</h1>
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <span className="text-2xl font-semibold text-ink">{formatPrice(product.priceCents)}</span>
+            {product.organic && (
+              <span className="rounded-full bg-moss/10 px-2.5 py-1 text-xs font-medium text-moss-600">Organic</span>
+            )}
+          </div>
           <p className="mt-1 text-sm text-stone">
             {product.inStock ? "In stock · ships in season" : "Currently sold out"}
           </p>
@@ -104,33 +143,35 @@ export default async function ProductPage({
             />
           </div>
 
-          {/* Spec block — PDP as grower reference */}
-          <dl className="mt-8 divide-y divide-sand border-y border-sand">
-            {specs.map((s) => (
-              <div key={s.label} className="flex justify-between py-3 text-sm">
-                <dt className="text-stone">{s.label}</dt>
-                <dd className="font-medium text-ink">{s.value}</dd>
-              </div>
-            ))}
-          </dl>
+          {/* At a glance */}
+          <div className="mt-8 rounded-card border border-sand bg-white p-5">
+            <p className="eyebrow">At a glance</p>
+            <dl className="mt-3 divide-y divide-sand">
+              {specs.map((s) => (
+                <div key={s.label} className="flex justify-between py-2.5 text-sm">
+                  <dt className="text-stone">{s.label}</dt>
+                  <dd className="font-medium text-ink">{s.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </div>
       </div>
 
-      {/* Description = growing guide */}
+      {/* Description = growing notes */}
       {product.description && (
-        <section className="mt-14 max-w-3xl">
-          <h2 className="font-display text-2xl font-semibold text-forest">About this variety</h2>
-          <div
-            className="prose mt-4 max-w-none text-ink/85 [&_p]:mb-4"
-            dangerouslySetInnerHTML={{ __html: product.description }}
-          />
+        <section className="mt-16">
+          <p className="eyebrow">Grower's notes</p>
+          <h2 className="mt-2 font-display text-3xl font-semibold">About {product.name}</h2>
+          <div className="prose mt-5" dangerouslySetInnerHTML={{ __html: product.description }} />
         </section>
       )}
 
       {related.length > 0 && (
         <section className="mt-16">
-          <h2 className="font-display text-2xl font-semibold text-forest">More from {primaryCat?.name}</h2>
-          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <BotanicalRule className="mb-12" />
+          <h2 className="font-display text-3xl font-semibold">More from {primaryCat?.name}</h2>
+          <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {related.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
