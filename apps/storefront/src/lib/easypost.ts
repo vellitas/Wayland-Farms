@@ -34,12 +34,14 @@ const SERVICE_LABEL: Record<string, string> = {
   "3DaySelect": "3 Day Select",
   UPSStandard: "Standard",
   UPSGroundsaverGreaterThan1lb: "Ground Saver",
-  UPSGroundsaver1lbOrLess: "Ground Saver",
+  UPSGroundsaverLessThan1lb: "Ground Saver",
 };
 
 function label(carrier: string, service: string): string {
   const c = /^ups/i.test(carrier) ? "UPS" : /^usps/i.test(carrier) ? "USPS" : carrier.replace(/Default$/, "");
-  const s = SERVICE_LABEL[service] ?? service.replace(/([a-z])([A-Z])/g, "$1 $2");
+  const s =
+    SERVICE_LABEL[service] ??
+    service.replace(/^UPS/, "").replace(/([a-z])([A-Z])/g, "$1 $2").trim();
   return `${c} ${s}`;
 }
 
