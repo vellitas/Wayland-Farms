@@ -39,6 +39,35 @@ export async function bulkSetSupplier(productIds: string[], supplier: string) {
   revalidatePath("/admin/products");
 }
 
+type FulfillmentStatus = (typeof schema.fulfillmentStatus.enumValues)[number];
+type PaymentStatus = (typeof schema.paymentStatus.enumValues)[number];
+
+export async function updateOrder(
+  orderId: string,
+  data: {
+    fulfillmentStatus: string;
+    paymentStatus: string;
+    trackingNumber: string;
+    shippingMethod: string;
+    staffNote: string;
+  },
+) {
+  await requireAdmin();
+  await db
+    .update(schema.orders)
+    .set({
+      fulfillmentStatus: data.fulfillmentStatus as FulfillmentStatus,
+      paymentStatus: data.paymentStatus as PaymentStatus,
+      trackingNumber: data.trackingNumber.trim() || null,
+      shippingMethod: data.shippingMethod.trim() || null,
+      staffNote: data.staffNote.trim() || null,
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.orders.id, orderId));
+  revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/admin/orders");
+}
+
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();

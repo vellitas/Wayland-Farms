@@ -1,0 +1,94 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { db, eq, schema } from "@wayland/db";
+import { formatPrice } from "@/lib/format";
+import { FulfillmentForm } from "./fulfillment-form";
+
+export const dynamic = "force-dynamic";
+
+export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const order = await db.query.orders.findFirst({
+    where: eq(schema.orders.id, id),
+    with: { items: true, customer: true },
+  });
+  if (!order) notFound();
+
+  const addr = order.shippingAddress;
+
+  return (
+    <div className="max-w-4xl">
+      <Link href="/admin/orders" className="text-sm text-stone hover:text-moss">← All orders</Link>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-semibold text-forest">Order #{order.orderNumber}</h1>
+        <span className="text-sm text-stone">
+          {order.createdAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}
+        </span>
+      </div>
+
+      <div className="mt-6 grid gap-6 md:grid-cols-[1.4fr_1fr]">
+        {/* Items + totals */}
+        <div className="space-y-6">
+          <section className="rounded-xl border border-sand bg-white p-5">
+            <h2 className="font-medium text-forest">Items</h2>
+            <ul className="mt-3 divide-y divide-sand">
+              {order.items.map((it) => (
+                <li key={it.id} className="flex justify-between gap-4 py-2.5 text-sm">
+                  <div>
+                    <p className="font-medium text-ink">{it.name}</p>
+                    <p className="text-xs text-stone">{it.sku} · {it.quantity} × {formatPrice(it.unitPriceCents)}</p>
+                  </div>
+                  <span className="font-medium">{formatPrice(it.unitPriceCents * it.quantity)}</span>
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-4 space-y-1.5 border-t border-sand pt-4 text-sm">
+              <Row label="Subtotal" value={formatPrice(order.subtotalCents)} />
+              {order.discountCents > 0 && <Row label="Discount" value={`−${formatPrice(order.discountCents)}`} />}
+              <Row label="Shipping" value={formatPrice(order.shippingCents)} />
+              <Row label="Tax" value={formatPrice(order.taxCents)} />
+              <Row label="Total" value={formatPrice(order.totalCents)} bold />
+              {order.refundedCents > 0 && <Row label="Refunded" value={`−${formatPrice(order.refundedCents)}`} />}
+            </dl>
+          </section>
+
+          <section className="rounded-xl border border-sand bg-white p-5 text-sm">
+            <h2 className="font-medium text-forest">Customer</h2>
+            <p className="mt-2 text-ink">{order.email}</p>
+            {order.shippingName && <p className="mt-3 font-medium text-ink">{order.shippingName}</p>}
+            {addr && (
+              <p className="text-stone">
+                {[addr.street1, addr.street2].filter(Boolean).join(", ")}
+                <br />
+                {[addr.city, addr.state, addr.postalCode].filter(Boolean).join(", ")}
+                {addr.country ? `, ${addr.country}` : ""}
+              </p>
+            )}
+          </section>
+        </div>
+
+        {/* Fulfillment controls */}
+        <FulfillmentForm
+          orderId={order.id}
+          initial={{
+            fulfillmentStatus: order.fulfillmentStatus,
+            paymentStatus: order.paymentStatus,
+            trackingNumber: order.trackingNumber ?? "",
+            shippingMethod: order.shippingMethod ?? "",
+            staffNote: order.staffNote ?? "",
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+  return (
+    <div className={`flex justify-between ${bold ? "font-semibold text-ink" : "text-stone"}`}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
