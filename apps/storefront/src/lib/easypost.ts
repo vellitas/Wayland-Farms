@@ -16,8 +16,13 @@ export function easypostConfigured(): boolean {
   return Boolean(KEY && FROM_ZIP);
 }
 
+// Carriers we ship with (USPS primary, UPS for heavier orders).
+const CARRIER_ALLOW = /^(USPS|UPS)/i;
 // Don't offer premium air services for seed packets.
 const EXCLUDE = /overnight|express|2_?day_?am|same_?day|next_?day|priority_mail_express/i;
+
+const allowed = (carrier: string, service: string) =>
+  CARRIER_ALLOW.test(carrier) && !EXCLUDE.test(service);
 
 function label(carrier: string, service: string): string {
   const c = carrier.replace(/Default$/, "");
@@ -89,7 +94,7 @@ export async function buyLabel(
     if (!createRes.ok) return { error: JSON.stringify(shipment).slice(0, 180) };
 
     const rates = ((shipment.rates ?? []) as { id: string; carrier: string; service: string; rate: string }[])
-      .filter((r) => !EXCLUDE.test(r.service))
+      .filter((r) => allowed(r.carrier, r.service))
       .map((r) => ({ ...r, cents: Math.round(parseFloat(r.rate) * 100) }))
       .filter((r) => r.cents > 0)
       .sort((a, b) => a.cents - b.cents);
@@ -141,7 +146,7 @@ export async function getLiveRates(toZip: string, weightOz: number): Promise<Rat
       rates?: { carrier: string; service: string; rate: string; delivery_days: number | null }[];
     };
     const mapped = (data.rates ?? [])
-      .filter((r) => !EXCLUDE.test(r.service))
+      .filter((r) => allowed(r.carrier, r.service))
       .map((r) => ({
         label: label(r.carrier, r.service),
         amountCents: Math.round(parseFloat(r.rate) * 100),
