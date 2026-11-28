@@ -71,6 +71,7 @@ export async function POST(req: Request) {
     ui_mode: "embedded_page",
     mode: "payment",
     line_items: lineItems,
+    allow_promotion_codes: true,
     // Stripe Tax: calculates per destination; seed category set in dashboard
     // handles state exemptions (e.g. FL exempts food-producing seeds).
     automatic_tax: { enabled: true },

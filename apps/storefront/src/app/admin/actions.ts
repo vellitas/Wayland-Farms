@@ -9,6 +9,7 @@ import { toParcelOunces } from "@/lib/shipping";
 import { sendShippingNotification } from "@/lib/email";
 import { runImport, type ImportResult } from "@/lib/ai-import";
 import { rehostImage } from "@/lib/storage";
+import { createDiscount, setDiscountActive, type CreateDiscountInput } from "@/lib/discounts";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -289,6 +290,18 @@ export async function draftProductFromSources(input: {
 }): Promise<ImportResult> {
   await requireAdmin();
   return runImport(input);
+}
+
+export async function createDiscountAction(input: CreateDiscountInput) {
+  await requireAdmin();
+  await createDiscount(input);
+  revalidatePath("/admin/discounts");
+}
+
+export async function toggleDiscount(promoId: string, active: boolean) {
+  await requireAdmin();
+  await setDiscountActive(promoId, active);
+  revalidatePath("/admin/discounts");
 }
 
 export async function deleteOrder(orderId: string) {
