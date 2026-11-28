@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { AdminProduct } from "@/lib/admin";
 import { formatPrice } from "@/lib/format";
-import { bulkSetEnabled, setProductEnabled } from "../actions";
+import { bulkSetEnabled, bulkSetSupplier, setProductEnabled, setProductSupplier, SUPPLIERS } from "../actions";
 
 export function ProductsTable({ products }: { products: AdminProduct[] }) {
   const router = useRouter();
@@ -36,6 +36,12 @@ export function ProductsTable({ products }: { products: AdminProduct[] }) {
       setSelected(new Set());
     });
 
+  const bulkSupplier = (supplier: string) =>
+    run(async () => {
+      await bulkSetSupplier([...selected], supplier);
+      setSelected(new Set());
+    });
+
   return (
     <div className="overflow-hidden rounded-xl border border-sand bg-white">
       {/* Bulk bar */}
@@ -57,6 +63,17 @@ export function ProductsTable({ products }: { products: AdminProduct[] }) {
             >
               Disable
             </button>
+            <select
+              defaultValue=""
+              disabled={pending}
+              onChange={(e) => e.target.value && bulkSupplier(e.target.value)}
+              className="rounded-full border border-sand bg-white px-3 py-1 text-xs outline-none"
+            >
+              <option value="">Set supplier…</option>
+              {SUPPLIERS.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
             <button onClick={() => setSelected(new Set())} className="text-stone hover:text-ink">
               Clear
             </button>
@@ -104,7 +121,19 @@ export function ProductsTable({ products }: { products: AdminProduct[] }) {
                   </div>
                 </div>
               </td>
-              <td className="px-2 py-2 text-stone">{p.source}</td>
+              <td className="px-2 py-2">
+                <select
+                  value={SUPPLIERS.includes(p.source) ? p.source : ""}
+                  disabled={pending}
+                  onChange={(e) => run(() => setProductSupplier(p.id, e.target.value))}
+                  className="rounded border border-sand bg-white px-2 py-1 text-xs text-stone outline-none focus:border-moss"
+                >
+                  {!SUPPLIERS.includes(p.source) && <option value="">{p.source}</option>}
+                  {SUPPLIERS.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </td>
               <td className="px-2 py-2 text-right">{formatPrice(p.priceCents)}</td>
               <td className="px-2 py-2 text-right">{p.units || "—"}</td>
               <td className="px-2 py-2 text-right">{p.revenueCents ? formatPrice(p.revenueCents) : "—"}</td>

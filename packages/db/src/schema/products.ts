@@ -25,6 +25,8 @@ export const products = pgTable("products", {
   description: text("description"), // long HTML/markdown — doubles as growing guide
   enabled: boolean("enabled").notNull().default(true),
   featured: boolean("featured").notNull().default(false),
+  // Where we source the seed from (editable; seeded from legacy SKU prefix).
+  supplier: text("supplier"),
 
   // Price shown as "from" — the authoritative per-variant price lives on variants.
   // Denormalized here for cheap list/sort/filter without joining every variant.

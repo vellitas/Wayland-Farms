@@ -33,7 +33,7 @@ export type AdminProduct = {
 /** All products with lifetime sales (from imported orders) + derived source. */
 export async function getAdminProducts(): Promise<AdminProduct[]> {
   const rows = (await db.execute(sql`
-    select p.id, p.name, p.sku, p.slug, p.enabled,
+    select p.id, p.name, p.sku, p.slug, p.enabled, p.supplier,
            coalesce(p.price_from_cents, 0)::int as price,
            coalesce(s.units, 0)::int as units,
            coalesce(s.rev, 0)::int as rev,
@@ -50,6 +50,7 @@ export async function getAdminProducts(): Promise<AdminProduct[]> {
     sku: string;
     slug: string;
     enabled: boolean;
+    supplier: string | null;
     price: number;
     units: number;
     rev: number;
@@ -68,7 +69,7 @@ export async function getAdminProducts(): Promise<AdminProduct[]> {
       image: r.image,
       units: r.units,
       revenueCents: r.rev,
-      source: src.name,
+      source: r.supplier ?? src.name, // stored supplier, falling back to legacy SKU prefix
       sourceCode: src.code,
     };
   });
