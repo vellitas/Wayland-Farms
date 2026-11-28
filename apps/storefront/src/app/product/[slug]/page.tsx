@@ -9,6 +9,7 @@ import {
 } from "@/lib/catalog";
 import { excerpt, formatPrice } from "@/lib/format";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { resolveCropGuide } from "@/lib/crop-guides";
 import { ProductCard } from "@/components/product-card";
 import { AddToCart } from "@/components/add-to-cart";
 import { BotanicalRule } from "@/components/botanical";
@@ -50,10 +51,16 @@ export default async function ProductPage({
     ? (await getProductsInCategory(primaryCat.id)).filter((p) => p.id !== product.id).slice(0, 4)
     : [];
 
+  const productCats = categories.filter((c) => product.categoryIds.includes(c.id));
+  const guide = resolveCropGuide(productCats.flatMap((c) => [c.slug, c.name]));
+
   const specs: { label: string; value: string }[] = [
     product.daysToMaturity != null
       ? { label: "Days to maturity", value: `${product.daysToMaturity} days` }
       : null,
+    guide?.sun ? { label: "Sun", value: guide.sun } : null,
+    guide?.spacing ? { label: "Spacing", value: guide.spacing } : null,
+    guide?.germDays ? { label: "Germination", value: guide.germDays } : null,
     product.organic ? { label: "Growing", value: "Certified Organic" } : null,
     primaryCat ? { label: "Type", value: primaryCat.name } : null,
     { label: "SKU", value: product.sku },
@@ -164,6 +171,41 @@ export default async function ProductPage({
           <p className="eyebrow">Grower's notes</p>
           <h2 className="mt-2 font-display text-3xl font-semibold">About {product.name}</h2>
           <div className="prose mt-5" dangerouslySetInnerHTML={{ __html: product.description }} />
+        </section>
+      )}
+
+      {/* How to grow — crop-level guidance */}
+      {guide && (
+        <section className="mt-16 rounded-card bg-parchment p-8 md:p-12">
+          <p className="eyebrow">Growing guide</p>
+          <h2 className="mt-2 font-display text-3xl font-semibold">How to grow {guide.crop.toLowerCase()}</h2>
+          <dl className="mt-6 grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-3 md:grid-cols-5">
+            {[
+              { l: "Sun", v: guide.sun },
+              { l: "Start", v: guide.startIndoors },
+              { l: "Germination", v: guide.germTemp ? `${guide.germTemp}, ${guide.germDays ?? ""}`.trim().replace(/,$/, "") : guide.germDays },
+              { l: "Spacing", v: guide.spacing },
+              { l: "Sow depth", v: guide.depth },
+            ]
+              .filter((x) => x.v)
+              .map((x) => (
+                <div key={x.l}>
+                  <dt className="eyebrow">{x.l}</dt>
+                  <dd className="mt-1 font-medium text-forest">{x.v}</dd>
+                </div>
+              ))}
+          </dl>
+          <ul className="mt-6 space-y-2 text-ink/85">
+            {guide.tips.map((t) => (
+              <li key={t} className="flex gap-2">
+                <span className="text-sage">•</span>
+                <span>{t}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-6 text-sm text-stone">
+            General guidance for {guide.crop.toLowerCase()}. Always check your local last-frost date and USDA zone.
+          </p>
         </section>
       )}
 
