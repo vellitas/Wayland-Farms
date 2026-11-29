@@ -20,14 +20,25 @@ export default async function PricingPage() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Products reviewed" value={summary.reviewed.toString()} sub={`${summary.costed} with a known cost`} />
-        <Stat label="Proposals" value={summary.proposals.toString()} sub="price raises suggested" />
+        <Stat
+          label="Proposals"
+          value={summary.proposals.toString()}
+          sub={summary.proposals > summary.shown ? `showing the top ${summary.shown} below` : "price raises suggested"}
+        />
         <Stat
           label="Monthly upside"
           value={formatPrice(summary.monthlyUpsideCents)}
-          sub="if all applied and volume holds"
+          sub="estimated, if applied and demand holds"
           highlight
         />
       </div>
+
+      <p className="text-xs text-stone">
+        Upside is estimated from your roughly two years of carried sales history where recent sales
+        are sparse, so treat it as a direction, not a promise. Proposals are capped at a 30% raise
+        per step. Load unit costs on <Link href="/admin/margins" className="text-moss hover:underline">Margins</Link> to
+        sharpen margin-based proposals.
+      </p>
 
       {suggestions.length === 0 ? (
         <div className="rounded-xl border border-moss/30 bg-parchment p-6 text-sm text-stone">

@@ -18,11 +18,12 @@ import { computeMargin, PACKAGING_CENTS, STRIPE_PCT, STRIPE_FIXED_CENTS } from "
  */
 
 export const MARGIN_TARGET_PCT = 0.65; // floor margin after packaging + fees
-export const MARKET_FLOOR_CENTS = 499; // a selling packet should not sit below this
 export const DEMAND_TARGET_CENTS = 649; // target for proven sellers (below Amazon WTP to stay keen online)
-export const STRONG_SELLER_UNITS = 5; // all-time units that count as proven demand
+export const STRONG_SELLER_UNITS = 10; // all-time units that count as proven demand worth repricing
 export const PACKET_CEILING_CENTS = 1500; // above this we treat it as bulk, not a packet: only the margin rule applies
-export const MAX_STEP_PCT = 0.3; // never propose more than a 30% jump at once (demand/market rules)
+export const MAX_STEP_PCT = 0.3; // never propose more than a 30% jump at once (demand rule)
+export const DISPLAY_CAP = 75; // show the top proposals; summarize the rest
+const ASSUMED_MONTHS_HISTORY = 24; // the catalog carries ~2 years of Ecwid sales; use it to estimate run-rate
 const MIN_RAISE_CENTS = 25; // ignore trivially small proposed changes
 
 /** Round up to the nearest charm price (x.49 or x.99). */
@@ -65,7 +66,7 @@ export type PricingSuggestion = {
 
 export async function getPricingSuggestions(): Promise<{
   suggestions: PricingSuggestion[];
-  summary: { reviewed: number; proposals: number; monthlyUpsideCents: number; costed: number };
+  summary: { reviewed: number; proposals: number; shown: number; monthlyUpsideCents: number; costed: number };
 }> {
   const data = (await db.execute(sql`
     select p.id, p.name, p.slug,
@@ -96,7 +97,6 @@ export async function getPricingSuggestions(): Promise<{
     reviewed++;
     const cost = r.cost_cents;
     const isPacket = r.price <= PACKET_CEILING_CENTS;
-    const sells = r.units > 0;
 
     let target = r.price;
     let rule: PricingRule | null = null;
@@ -110,22 +110,15 @@ export async function getPricingSuggestions(): Promise<{
       }
     }
 
-    // 2 & 3. Demand / market anchors apply to selling packets only, and are
-    // capped so we never shock a customer with a huge jump.
-    if (isPacket && sells) {
+    // 2. Demand headroom: proven-selling packets priced below what the market
+    // pays. Step-capped so we never shock a customer with a huge jump. We gate
+    // on proven all-time demand so dormant SKUs do not generate noise.
+    if (isPacket && r.units >= STRONG_SELLER_UNITS && DEMAND_TARGET_CENTS > r.price) {
       const stepCap = Math.round(r.price * (1 + MAX_STEP_PCT));
-      let anchor = 0;
-      let anchorRule: PricingRule | null = null;
-      if (r.units >= STRONG_SELLER_UNITS && DEMAND_TARGET_CENTS > r.price) {
-        anchor = Math.min(DEMAND_TARGET_CENTS, stepCap);
-        anchorRule = "demand";
-      } else if (MARKET_FLOOR_CENTS > r.price) {
-        anchor = Math.min(MARKET_FLOOR_CENTS, stepCap);
-        anchorRule = "market_floor";
-      }
+      const anchor = Math.min(DEMAND_TARGET_CENTS, stepCap);
       if (anchor > target) {
         target = anchor;
-        rule = anchorRule;
+        rule = "demand";
       }
     }
 
@@ -138,7 +131,11 @@ export async function getPricingSuggestions(): Promise<{
     const perUnitDeltaCents = cost != null
       ? newM.marginCents - curM.marginCents
       : suggested - r.price; // revenue delta when cost unknown
-    const monthlyUpsideCents = Math.max(0, perUnitDeltaCents * r.units30d);
+    // Recent sales are sparse on a freshly launched site, so when there are no
+    // 30-day units we estimate the monthly run-rate from the ~2 years of carried
+    // sales history. This keeps the upside honest rather than showing $0.
+    const monthlyUnits = r.units30d > 0 ? r.units30d : r.units / ASSUMED_MONTHS_HISTORY;
+    const monthlyUpsideCents = Math.max(0, Math.round(perUnitDeltaCents * monthlyUnits));
 
     suggestions.push({
       id: r.id,
@@ -164,12 +161,15 @@ export async function getPricingSuggestions(): Promise<{
     return b.monthlyUpsideCents - a.monthlyUpsideCents;
   });
 
+  const monthlyUpsideCents = suggestions.reduce((s, x) => s + x.monthlyUpsideCents, 0);
+  const shown = suggestions.slice(0, DISPLAY_CAP);
   return {
-    suggestions,
+    suggestions: shown,
     summary: {
       reviewed,
       proposals: suggestions.length,
-      monthlyUpsideCents: suggestions.reduce((s, x) => s + x.monthlyUpsideCents, 0),
+      shown: shown.length,
+      monthlyUpsideCents,
       costed: data.filter((r) => r.cost_cents != null).length,
     },
   };
@@ -190,7 +190,8 @@ function reasonFor(
       : `Priced below the margin target.`;
   }
   if (rule === "demand") {
-    return `Proven seller (${r.units} sold all-time, ${r.units30d} in the last 30 days) priced below what the market pays. Your Amazon data shows $6-8 willingness-to-pay on packets like this.`;
+    const recent = r.units30d > 0 ? `, ${r.units30d} in the last 30 days` : "";
+    return `Proven seller (${r.units} sold all-time${recent}) priced below what the market pays. Your Amazon data shows $6-8 willingness-to-pay on packets like this. ${d(suggested)} is a capped first step toward that.`;
   }
-  return `Selling packet priced below the ${d(MARKET_FLOOR_CENTS)} floor. ${r.units} sold all-time, so demand is real.`;
+  return `Priced below its target. ${d(suggested)} suggested.`;
 }
