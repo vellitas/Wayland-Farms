@@ -26,7 +26,7 @@ export default async function HomePage() {
               <em className="font-normal italic text-moss">story</em> worth growing.
             </h1>
             <p className="mt-6 max-w-md text-lg leading-relaxed text-stone">
-              Rare chiles, heirloom tomatoes, and open-pollinated vegetables -
+              Rare chiles, heirloom tomatoes, and open-pollinated vegetables:
               hand-selected for flavor, color, and the home garden.
             </p>
             <div className="mt-9 flex flex-wrap gap-3">

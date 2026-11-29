@@ -29,7 +29,7 @@ export const JOURNAL: JournalPost[] = [
 <h2>Why grow chiles from seed</h2>
 <p>The peppers worth growing are rarely the ones at the garden center. Regional landraces, family heirlooms carried across generations, and the superhots bred by obsessive hobbyists almost never appear as nursery starts. Seed is the only door to them, and starting your own also lets you grow far more plants, and healthier ones, than a tray of transplants ever could.</p>
 
-<h2>Start early, chiles are the tortoises of the seed tray</h2>
+<h2>Start early: chiles are the tortoises of the seed tray</h2>
 <p>Peppers germinate slowly and grow slowly, so they need a long runway indoors. Sow about <strong>8 weeks before your average last spring frost</strong>, earlier still for the superhots, which can take three weeks or more just to sprout.</p>
 <ul>
 <li><strong>Warmth is everything.</strong> Chile seed germinates best at a soil temperature of 80–85°F. A seedling heat mat makes the difference between a week and a month.</li>
@@ -79,7 +79,7 @@ export const JOURNAL: JournalPost[] = [
 <h2>Step 1: Find your last frost date</h2>
 <p>Your average last spring frost date depends on your location and USDA hardiness zone. As a rough guide: zone 4 falls around mid-May, zone 5 late April to early May, zone 6 mid-to-late April, zone 7 early April, and zones 8–9 in March. Your local extension office publishes a precise date for your ZIP code.</p>
 <h2>Step 2: Count backward by crop</h2>
-<p>Each crop has a window, the number of weeks before last frost that it should be sown indoors:</p>
+<p>Each crop has a window: the number of weeks before last frost that it should be sown indoors:</p>
 <ul>
 <li><strong>10–12 weeks before:</strong> onions, leeks, celery.</li>
 <li><strong>8 weeks before:</strong> peppers and chiles, eggplant. Chiles in particular germinate slowly and appreciate bottom heat around 80–85°F.</li>
