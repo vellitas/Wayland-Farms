@@ -12,15 +12,26 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
   const all = await getAdminProducts();
 
   const sources = [...new Set(all.map((p) => p.source))].sort();
+  const categories = [...new Set(all.map((p) => p.category).filter((c): c is string => !!c))].sort();
 
   const q = (sp.q ?? "").toLowerCase().trim();
   const source = sp.source ?? "";
+  const category = sp.category ?? "";
   const status = sp.status ?? "all";
   const sort = sp.sort ?? "revenue";
 
   let rows = all.filter((p) => {
-    if (q && !(p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q))) return false;
+    if (
+      q &&
+      !(
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        (p.latinName?.toLowerCase().includes(q) ?? false)
+      )
+    )
+      return false;
     if (source && p.source !== source) return false;
+    if (category && p.category !== category) return false;
     if (status === "enabled" && !p.enabled) return false;
     if (status === "disabled" && p.enabled) return false;
     if (status === "unsold" && p.units > 0) return false;
@@ -65,7 +76,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
       </div>
 
       <div className="mt-6">
-        <ProductFilters sources={sources} resultCount={rows.length} />
+        <ProductFilters sources={sources} categories={categories} resultCount={rows.length} />
       </div>
 
       <div className="mt-4">

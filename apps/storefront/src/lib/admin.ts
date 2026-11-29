@@ -29,16 +29,19 @@ export type AdminProduct = {
   revenueCents: number;
   source: string;
   sourceCode: string;
+  latinName: string | null;
+  category: string | null;
 };
 
 /** All products with lifetime sales (from imported orders) + derived source. */
 export async function getAdminProducts(): Promise<AdminProduct[]> {
   const rows = (await db.execute(sql`
-    select p.id, p.name, p.sku, p.slug, p.enabled, p.supplier,
+    select p.id, p.name, p.sku, p.slug, p.enabled, p.supplier, p.latin_name,
            coalesce(p.price_from_cents, 0)::int as price,
            coalesce(s.units, 0)::int as units,
            coalesce(s.rev, 0)::int as rev,
-           (select pi.url from product_images pi where pi.product_id = p.id order by pi.position limit 1) as image
+           (select pi.url from product_images pi where pi.product_id = p.id order by pi.position limit 1) as image,
+           (select c.name from product_categories pc join categories c on c.id = pc.category_id where pc.product_id = p.id order by c.position limit 1) as category
     from products p
     left join (
       select product_id, sum(quantity) as units, sum(quantity * unit_price_cents) as rev
@@ -52,10 +55,12 @@ export async function getAdminProducts(): Promise<AdminProduct[]> {
     slug: string;
     enabled: boolean;
     supplier: string | null;
+    latin_name: string | null;
     price: number;
     units: number;
     rev: number;
     image: string | null;
+    category: string | null;
   }[];
 
   return rows.map((r) => {
@@ -72,6 +77,8 @@ export async function getAdminProducts(): Promise<AdminProduct[]> {
       revenueCents: r.rev,
       source: r.supplier ?? src.name, // stored supplier, falling back to legacy SKU prefix
       sourceCode: src.code,
+      latinName: r.latin_name,
+      category: r.category,
     };
   });
 }

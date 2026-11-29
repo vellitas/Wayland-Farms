@@ -118,8 +118,10 @@ export function ProductsTable({ products }: { products: AdminProduct[] }) {
                     <Link href={`/admin/products/${p.id}/edit`} className="block truncate font-medium text-forest hover:text-moss">
                       {p.name}
                     </Link>
+                    {p.latinName && <span className="block truncate text-xs italic text-stone">{p.latinName}</span>}
                     <span className="text-xs text-stone">
-                      {p.sku} ·{" "}
+                      {p.sku}
+                      {p.category ? ` · ${p.category}` : ""} ·{" "}
                       <a href={`/product/${p.slug}`} target="_blank" rel="noreferrer" className="hover:text-moss">view ↗</a>
                     </span>
                   </div>

@@ -2,7 +2,15 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-export function ProductFilters({ sources, resultCount }: { sources: string[]; resultCount: number }) {
+export function ProductFilters({
+  sources,
+  categories,
+  resultCount,
+}: {
+  sources: string[];
+  categories: string[];
+  resultCount: number;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -21,7 +29,7 @@ export function ProductFilters({ sources, resultCount }: { sources: string[]; re
       <input
         type="search"
         defaultValue={params.get("q") ?? ""}
-        placeholder="Search name or SKU…"
+        placeholder="Search name, SKU, or latin name…"
         onChange={(e) => set("q", e.target.value)}
         className={`${input} min-w-56 flex-1`}
       />
@@ -36,6 +44,12 @@ export function ProductFilters({ sources, resultCount }: { sources: string[]; re
         <option value="">All sources</option>
         {sources.map((s) => (
           <option key={s} value={s}>{s}</option>
+        ))}
+      </select>
+      <select value={params.get("category") ?? ""} onChange={(e) => set("category", e.target.value)} className={input}>
+        <option value="">All categories</option>
+        {categories.map((c) => (
+          <option key={c} value={c}>{c}</option>
         ))}
       </select>
       <select value={params.get("sort") ?? "revenue"} onChange={(e) => set("sort", e.target.value)} className={input}>
