@@ -1,0 +1,29 @@
+name: Competitor watcher (monthly digest)
+
+# Runs the competitor-watcher on the 1st of each month. A thorough web-research
+# scan takes longer than a serverless function allows, so it runs here instead.
+# Requires two repository secrets: ANTHROPIC_API_KEY and DATABASE_URL.
+on:
+  schedule:
+    - cron: "0 14 1 * *"
+  workflow_dispatch: {} # allow manual runs from the Actions tab
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run competitor scan
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: pnpm --filter @wayland/db exec tsx scripts/competitor-scan.ts
