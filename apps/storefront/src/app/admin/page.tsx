@@ -1,17 +1,49 @@
 import Link from "next/link";
-import { getDashboard } from "@/lib/admin";
+import { getDashboard, getActionQueue } from "@/lib/admin";
 import { formatPrice } from "@/lib/format";
 import { fulfillmentLabel } from "@/lib/order-status";
 
 export const dynamic = "force-dynamic";
 
+const CATEGORY_STYLE: Record<string, string> = {
+  Fulfillment: "bg-clay/10 text-clay",
+  Restock: "bg-ochre/15 text-ink",
+  Catalog: "bg-moss/15 text-moss-600",
+  "Low stock": "bg-ochre/15 text-ink",
+  Marketing: "bg-sage/15 text-forest",
+};
+
 export default async function AdminDashboard() {
-  const d = await getDashboard();
+  const [d, actions] = await Promise.all([getDashboard(), getActionQueue()]);
   const maxRev = Math.max(...d.spark.map((s) => s.rev), 1);
 
   return (
     <div className="space-y-8">
       <h1 className="font-display text-3xl font-semibold text-forest">Dashboard</h1>
+
+      {/* This week: the business-manager action queue */}
+      <section className="rounded-xl border border-moss/30 bg-parchment p-5">
+        <h2 className="font-medium text-forest">This week</h2>
+        {actions.length === 0 ? (
+          <p className="mt-2 text-sm text-stone">Nothing needs your attention. The store is running clean. 🌱</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-sand">
+            {actions.map((act, i) => (
+              <li key={i}>
+                <Link href={act.href} className="flex items-start gap-3 py-3 hover:text-moss">
+                  <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${CATEGORY_STYLE[act.category] ?? "bg-sand text-stone"}`}>
+                    {act.category}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-medium text-forest">{act.title}</span>
+                    <span className="block text-sm text-stone">{act.detail}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {/* Revenue KPIs */}
       <div className="grid gap-4 sm:grid-cols-3">

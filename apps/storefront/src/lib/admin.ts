@@ -171,3 +171,74 @@ export async function getDashboard(): Promise<Dashboard> {
     })),
   };
 }
+
+// ---- business manager: ranked weekly action queue ------------------------
+// Each item is a recommendation with a reason and a link to act (propose + approve;
+// nothing changes automatically). Lower priority number = more urgent.
+
+export type ManagerAction = {
+  category: "Fulfillment" | "Restock" | "Catalog" | "Low stock" | "Marketing";
+  priority: number;
+  title: string;
+  detail: string;
+  href: string;
+};
+
+export async function getActionQueue(): Promise<ManagerAction[]> {
+  const unitsSub = sql`left join (select product_id, sum(quantity) units from order_items group by product_id) s on s.product_id = p.id`;
+  const [openO, waitlist, drafts, oosBest, lowBest, carts] = await Promise.all([
+    db.execute(sql`select count(*)::int n, coalesce(floor(extract(epoch from now() - min(created_at)) / 86400), 0)::int oldest_days
+      from orders where fulfillment_status in ('awaiting_processing','processing')`),
+    db.execute(sql`
+      select p.id, p.name,
+        (select count(*) from stock_notifications sn where sn.product_id = p.id and sn.notified_at is null)::int waiting
+      from products p join variants v on v.product_id = p.id
+      where p.enabled = true and v.stock = 0
+        and exists (select 1 from stock_notifications sn where sn.product_id = p.id and sn.notified_at is null)
+      order by waiting desc limit 5`),
+    db.execute(sql`select id, name from products
+      where enabled = false and created_at > now() - interval '30 days' order by created_at desc limit 5`),
+    db.execute(sql`
+      select p.id, p.name, coalesce(s.units,0)::int units
+      from products p join variants v on v.product_id = p.id ${unitsSub}
+      where p.enabled = true and v.stock = 0 and coalesce(s.units,0) > 0
+        and not exists (select 1 from stock_notifications sn where sn.product_id = p.id and sn.notified_at is null)
+      order by units desc limit 5`),
+    db.execute(sql`
+      select p.id, p.name, v.stock::int stock, coalesce(s.units,0)::int units
+      from products p join variants v on v.product_id = p.id ${unitsSub}
+      where p.enabled = true and v.stock between 1 and 5 and coalesce(s.units,0) > 0
+      order by units desc limit 5`),
+    db.execute(sql`select count(*)::int n, coalesce(sum(amount_total_cents),0)::int cents
+      from abandoned_carts where recovered_at is null and created_at > now() - interval '7 days'`),
+  ]);
+
+  const a: ManagerAction[] = [];
+  const o = (openO as unknown as { n: number; oldest_days: number }[])[0];
+  if (o && o.n > 0) {
+    a.push({
+      category: "Fulfillment",
+      priority: o.oldest_days >= 2 ? 1 : 3,
+      title: `Fulfill ${o.n} order${o.n === 1 ? "" : "s"} awaiting processing`,
+      detail: o.oldest_days > 0 ? `Oldest has waited ${o.oldest_days} day${o.oldest_days === 1 ? "" : "s"}.` : "Received today.",
+      href: "/admin/orders?status=open",
+    });
+  }
+  for (const r of waitlist as unknown as { id: string; name: string; waiting: number }[]) {
+    a.push({ category: "Restock", priority: 2, title: `Restock ${r.name}`, detail: `${r.waiting} customer${r.waiting === 1 ? "" : "s"} on the back-in-stock list.`, href: `/admin/products/${r.id}/edit` });
+  }
+  for (const r of drafts as unknown as { id: string; name: string }[]) {
+    a.push({ category: "Catalog", priority: 2, title: `Finish and enable ${r.name}`, detail: "New draft is ready to review: set stock and publish.", href: `/admin/products/${r.id}/edit` });
+  }
+  for (const r of oosBest as unknown as { id: string; name: string; units: number }[]) {
+    a.push({ category: "Restock", priority: 4, title: `Restock ${r.name}`, detail: `Out of stock; sold ${r.units} all-time.`, href: `/admin/products/${r.id}/edit` });
+  }
+  for (const r of lowBest as unknown as { id: string; name: string; stock: number; units: number }[]) {
+    a.push({ category: "Low stock", priority: 5, title: `Low stock: ${r.name}`, detail: `${r.stock} left; sold ${r.units} all-time.`, href: `/admin/products/${r.id}/edit` });
+  }
+  const c = (carts as unknown as { n: number; cents: number }[])[0];
+  if (c && c.n > 0) {
+    a.push({ category: "Marketing", priority: 6, title: `${c.n} cart${c.n === 1 ? "" : "s"} abandoned this week ($${(c.cents / 100).toFixed(0)})`, detail: "Recovery emails sent automatically. Review for patterns or a coupon.", href: "/admin/abandoned" });
+  }
+  return a.sort((x, y) => x.priority - y.priority);
+}

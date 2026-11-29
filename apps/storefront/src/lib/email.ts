@@ -25,7 +25,7 @@ export function emailConfigured(): boolean {
   return Boolean(KEY);
 }
 
-async function send(to: string, subject: string, html: string) {
+async function send(to: string | string[], subject: string, html: string) {
   if (!KEY) return; // unconfigured → skip silently
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -98,6 +98,31 @@ export async function sendOrderConfirmation(o: EmailOrder) {
     itemsTable(o),
   );
   await send(o.email, `Your Wayland Farms order #${o.orderNumber}`, html);
+}
+
+export async function sendWeeklyBriefing(args: {
+  to: string[];
+  revThisWeekCents: number;
+  ordersThisWeek: number;
+  actions: { category: string; title: string; detail: string; href: string }[];
+}) {
+  const kpis = `<p style="font-size:15px;color:#1b231e;margin:0 0 18px;">Last 7 days: <strong>${formatPrice(args.revThisWeekCents)}</strong> across <strong>${args.ordersThisWeek}</strong> order${args.ordersThisWeek === 1 ? "" : "s"}.</p>`;
+  const list = args.actions.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e7dcc6;">${args.actions
+        .map(
+          (x) => `<tr><td style="padding:12px 0;border-bottom:1px solid #e7dcc6;">
+          <span style="font-size:11px;font-weight:600;color:#6d6c60;text-transform:uppercase;letter-spacing:.4px;">${escapeHtml(x.category)}</span><br/>
+          <a href="${SITE_URL}${x.href}" style="font-size:15px;font-weight:600;color:#1e2e24;text-decoration:none;">${escapeHtml(x.title)}</a><br/>
+          <span style="font-size:14px;color:#3a4a40;">${escapeHtml(x.detail)}</span></td></tr>`,
+        )
+        .join("")}</table>`
+    : `<p style="font-size:15px;color:#3a4a40;">Nothing needs your attention this week. The store is running clean.</p>`;
+  const html = layout(
+    "Your Wayland Farms week",
+    "Here is what to look at, in priority order. Each item links straight to where you act.",
+    kpis + list + `<p style="margin-top:20px;"><a href="${SITE_URL}/admin" style="color:#33563b;">Open the dashboard</a></p>`,
+  );
+  await send(args.to, `Wayland Farms: ${args.actions.length} thing${args.actions.length === 1 ? "" : "s"} to review this week`, html);
 }
 
 export async function sendCartRecovery(args: {
