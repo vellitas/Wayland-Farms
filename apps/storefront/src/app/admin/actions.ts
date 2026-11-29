@@ -363,7 +363,7 @@ export async function deleteOrder(orderId: string) {
   await requireAdmin();
   await db.delete(schema.orders).where(eq(schema.orders.id, orderId)); // cascades to items/refunds
   revalidatePath("/admin/orders");
-  redirect("/admin/orders");
+  // Navigation happens client-side after this resolves (see delete-order.tsx).
 }
 
 export async function signOut() {

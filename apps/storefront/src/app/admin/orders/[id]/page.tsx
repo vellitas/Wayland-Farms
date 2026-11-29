@@ -90,7 +90,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         </div>
       </div>
 
-      <div className="mt-10 border-t border-sand pt-5">
+      <div className="mt-10">
         <DeleteOrder orderId={order.id} />
       </div>
     </div>
