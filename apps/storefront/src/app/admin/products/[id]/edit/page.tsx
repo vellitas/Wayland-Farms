@@ -25,6 +25,8 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
     compareAt: p.compareAtPriceCents ? (p.compareAtPriceCents / 100).toString() : "",
     cost: v?.costCents != null ? (v.costCents / 100).toString() : "",
     stock: (v?.stock ?? 0).toString(),
+    seedCount: v?.seedCount != null ? v.seedCount.toString() : "",
+    weightGrams: v?.weightGrams != null ? v.weightGrams.toString() : "",
     enabled: p.enabled,
     featured: p.featured,
     organic: p.organic,

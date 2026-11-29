@@ -13,6 +13,8 @@ const EMPTY: ProductInput = {
   compareAt: "",
   cost: "",
   stock: "0",
+  seedCount: "",
+  weightGrams: "",
   enabled: true,
   featured: false,
   organic: false,

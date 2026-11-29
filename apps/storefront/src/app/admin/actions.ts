@@ -12,6 +12,7 @@ import { runImport, type ImportResult } from "@/lib/ai-import";
 import { rehostImage, putImage, contentType } from "@/lib/storage";
 import { createDiscount, setDiscountActive, type CreateDiscountInput } from "@/lib/discounts";
 import { generateSeoFor } from "@/lib/seo";
+import { generateEnrichment, type Enrichment } from "@/lib/enrich";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -165,6 +166,8 @@ export type ProductInput = {
   compareAt: string;
   cost: string;
   stock: string;
+  seedCount: string;
+  weightGrams: string;
   enabled: boolean;
   featured: boolean;
   organic: boolean;
@@ -228,10 +231,12 @@ export async function updateProduct(id: string, data: ProductInput) {
   const v = await db.query.variants.findFirst({ where: eq(schema.variants.productId, id) });
   const stock = parseInt(data.stock || "0", 10) || 0;
   const costCents = data.cost.trim() ? Math.round(parseFloat(data.cost) * 100) : null;
+  const seedCount = data.seedCount.trim() ? parseInt(data.seedCount, 10) : null;
+  const weightGrams = data.weightGrams.trim() ? Math.round(parseFloat(data.weightGrams)) : null;
   if (v) {
-    await db.update(schema.variants).set({ priceCents, costCents, stock, updatedAt: new Date() }).where(eq(schema.variants.id, v.id));
+    await db.update(schema.variants).set({ priceCents, costCents, seedCount, weightGrams, stock, updatedAt: new Date() }).where(eq(schema.variants.id, v.id));
   } else {
-    await db.insert(schema.variants).values({ productId: id, sku: data.sku || row.slug, name: "Default", priceCents, costCents, stock });
+    await db.insert(schema.variants).values({ productId: id, sku: data.sku || row.slug, name: "Default", priceCents, costCents, seedCount, weightGrams, stock });
   }
   // Primary image: paste a (licensed) URL; remote images are copied to our storage.
   const newImg = data.imageUrl.trim();
@@ -274,6 +279,8 @@ export async function createProduct(data: ProductInput): Promise<{ id: string }>
     name: "Default",
     priceCents,
     costCents: data.cost.trim() ? Math.round(parseFloat(data.cost) * 100) : null,
+    seedCount: data.seedCount.trim() ? parseInt(data.seedCount, 10) : null,
+    weightGrams: data.weightGrams.trim() ? Math.round(parseFloat(data.weightGrams)) : null,
     stock: parseInt(data.stock || "0", 10) || 0,
   });
   if (data.imageUrl.trim()) {
@@ -349,6 +356,16 @@ export async function draftProductFromSources(input: {
 }): Promise<ImportResult> {
   await requireAdmin();
   return runImport(input);
+}
+
+export async function enrichProduct(productId: string): Promise<Enrichment> {
+  await requireAdmin();
+  const p = await db.query.products.findFirst({
+    where: eq(schema.products.id, productId),
+    columns: { name: true, description: true, latinName: true },
+  });
+  if (!p) throw new Error("Product not found.");
+  return generateEnrichment({ name: p.name, description: p.description ?? "", latinName: p.latinName });
 }
 
 export async function generateSeo(productId: string): Promise<{ seoTitle: string; seoDescription: string }> {

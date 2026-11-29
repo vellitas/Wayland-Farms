@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { SUPPLIERS } from "@/lib/suppliers";
 import { computeMargin } from "@/lib/economics";
 import { formatPrice } from "@/lib/format";
-import { createProduct, updateProduct, uploadProductImage, type ProductInput } from "../actions";
+import { createProduct, updateProduct, uploadProductImage, enrichProduct, type ProductInput } from "../actions";
 
 const SUN: [string, string][] = [
   ["", "-"],
@@ -47,6 +47,8 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [enriching, setEnriching] = useState(false);
+  const [enrichNotes, setEnrichNotes] = useState<string[]>([]);
 
   const set = <K extends keyof ProductInput>(k: K, v: ProductInput[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
@@ -66,6 +68,34 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
         setErr((e as Error).message);
       } finally {
         setUploading(false);
+      }
+    });
+
+  // Enrich: pull facts from the description (and reliable species knowledge),
+  // filling only blank fields so it never clobbers what you already entered.
+  const enrich = () =>
+    start(async () => {
+      if (!productId) return;
+      setErr(null);
+      setEnriching(true);
+      try {
+        const e = await enrichProduct(productId);
+        setForm((f) => ({
+          ...f,
+          daysToMaturity: f.daysToMaturity || e.daysToMaturity,
+          sun: f.sun || e.sun,
+          hardinessZones: f.hardinessZones || e.hardinessZones,
+          latinName: f.latinName || e.latinName,
+          seedCount: f.seedCount || e.seedCount,
+          weightGrams: f.weightGrams || e.weightGrams,
+          shortDescription: f.shortDescription || e.shortDescription,
+        }));
+        setEnrichNotes(e.notes);
+        setSaved(false);
+      } catch (err) {
+        setErr((err as Error).message);
+      } finally {
+        setEnriching(false);
       }
     });
 
@@ -139,7 +169,29 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
 
       {/* Details */}
       <section className="rounded-xl border border-sand bg-white p-5">
-        <h2 className="mb-4 font-medium text-forest">Details</h2>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="font-medium text-forest">Details</h2>
+          {productId && (
+            <button
+              type="button"
+              onClick={enrich}
+              disabled={enriching || pending}
+              className="rounded-full border border-moss px-4 py-1.5 text-sm font-medium text-moss-600 transition hover:bg-moss hover:text-cream disabled:opacity-50"
+            >
+              {enriching ? "Enriching…" : "Enrich from description"}
+            </button>
+          )}
+        </div>
+        {enrichNotes.length > 0 && (
+          <div className="mb-4 rounded-lg border border-ochre/40 bg-ochre/10 p-3 text-xs text-ink">
+            <p className="mb-1 font-medium">Filled blank fields only. Review before saving:</p>
+            <ul className="space-y-0.5">
+              {enrichNotes.map((n, i) => (
+                <li key={i}>• {n}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="space-y-4">
           <div>
             <label className={lbl}>Short description</label>
@@ -161,6 +213,8 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
             </div>
             <Field label="Hardiness zones" value={form.hardinessZones} onChange={(v) => set("hardinessZones", v)} />
             <Field label="Latin name" value={form.latinName} onChange={(v) => set("latinName", v)} />
+            <Field label="Seeds per packet" type="number" value={form.seedCount} onChange={(v) => set("seedCount", v)} />
+            <Field label="Packet weight (g)" type="number" value={form.weightGrams} onChange={(v) => set("weightGrams", v)} />
           </div>
           <div>
             <label className={lbl}>Primary image URL</label>
