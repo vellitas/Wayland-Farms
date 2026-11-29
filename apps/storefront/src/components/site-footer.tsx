@@ -39,6 +39,7 @@ export async function SiteFooter() {
             <li><Link href="/returns" className="hover:text-moss">Returns &amp; Guarantee</Link></li>
             <li><Link href="/contact" className="hover:text-moss">Contact</Link></li>
             <li><Link href="/privacy" className="hover:text-moss">Privacy</Link></li>
+            <li><Link href="/terms" className="hover:text-moss">Terms of Service</Link></li>
           </ul>
         </nav>
       </div>

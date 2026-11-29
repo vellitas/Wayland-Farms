@@ -13,6 +13,7 @@ import { rehostImage, putImage, contentType } from "@/lib/storage";
 import { createDiscount, setDiscountActive, type CreateDiscountInput } from "@/lib/discounts";
 import { generateSeoFor } from "@/lib/seo";
 import { generateEnrichment, type Enrichment } from "@/lib/enrich";
+import { generateJournalPost, type GeneratedPost } from "@/lib/journal-ai";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -431,6 +432,133 @@ export async function applySeoBatch(items: { id: string; seoTitle: string; seoDe
   }
   revalidatePath("/admin/seo");
   return { applied: items.length };
+}
+
+/** Apply a proposed price to a product: updates the product and its variants. */
+export async function applyPrice(productId: string, cents: number): Promise<void> {
+  await requireAdmin();
+  if (!Number.isFinite(cents) || cents <= 0) throw new Error("Invalid price.");
+  const c = Math.round(cents);
+  await db.update(schema.products).set({ priceFromCents: c, updatedAt: new Date() }).where(eq(schema.products.id, productId));
+  await db.update(schema.variants).set({ priceCents: c, updatedAt: new Date() }).where(eq(schema.variants.productId, productId));
+  const prod = await db.query.products.findFirst({ where: eq(schema.products.id, productId), columns: { slug: true } });
+  revalidatePath("/admin/pricing");
+  revalidatePath("/admin/margins");
+  revalidatePath("/admin/products");
+  if (prod) revalidatePath(`/product/${prod.slug}`);
+}
+
+/** Apply many proposed prices at once (approve-to-apply). */
+export async function applyPriceBatch(items: { id: string; cents: number }[]): Promise<{ applied: number }> {
+  await requireAdmin();
+  let applied = 0;
+  for (const it of items) {
+    if (!Number.isFinite(it.cents) || it.cents <= 0) continue;
+    const c = Math.round(it.cents);
+    await db.update(schema.products).set({ priceFromCents: c, updatedAt: new Date() }).where(eq(schema.products.id, it.id));
+    await db.update(schema.variants).set({ priceCents: c, updatedAt: new Date() }).where(eq(schema.variants.productId, it.id));
+    const prod = await db.query.products.findFirst({ where: eq(schema.products.id, it.id), columns: { slug: true } });
+    if (prod) revalidatePath(`/product/${prod.slug}`);
+    applied++;
+  }
+  revalidatePath("/admin/pricing");
+  revalidatePath("/admin/margins");
+  revalidatePath("/admin/products");
+  return { applied };
+}
+
+// ---- Journal (blog) authoring --------------------------------------------
+
+export type JournalInput = {
+  id?: string;
+  title: string;
+  slug: string;
+  dek: string;
+  category: string;
+  bodyHtml: string;
+  faqs: { q: string; a: string }[];
+  readingMinutes: number;
+};
+
+/** Draft a full post with Claude from a topic. Review before saving. */
+export async function generateJournalDraft(topic: string): Promise<GeneratedPost> {
+  await requireAdmin();
+  if (!topic.trim()) throw new Error("Enter a topic to write about.");
+  return generateJournalPost(topic);
+}
+
+/** Make a slug unique against existing journal_posts rows. */
+async function uniqueSlug(base: string, ignoreId?: string): Promise<string> {
+  const root = slugify(base) || "post";
+  for (let n = 1; n < 50; n++) {
+    const candidate = n === 1 ? root : `${root}-${n}`;
+    const existing = await db.query.journalPosts.findFirst({
+      where: eq(schema.journalPosts.slug, candidate),
+      columns: { id: true },
+    });
+    if (!existing || existing.id === ignoreId) return candidate;
+  }
+  return `${root}-${root.length}`;
+}
+
+export async function saveJournalPost(input: JournalInput): Promise<{ id: string; slug: string }> {
+  await requireAdmin();
+  if (!input.title.trim() || !input.bodyHtml.trim()) throw new Error("Title and body are required.");
+  const slug = await uniqueSlug(input.slug || input.title, input.id);
+  const values = {
+    slug,
+    title: input.title.trim(),
+    dek: input.dek.trim(),
+    category: input.category.trim() || "Growing",
+    bodyHtml: input.bodyHtml,
+    faqs: (input.faqs ?? []).filter((f) => f.q.trim() && f.a.trim()),
+    readingMinutes: Math.max(3, Math.round(input.readingMinutes) || 5),
+    updatedAt: new Date(),
+  };
+  let id = input.id;
+  if (id) {
+    await db.update(schema.journalPosts).set(values).where(eq(schema.journalPosts.id, id));
+  } else {
+    const [row] = await db.insert(schema.journalPosts).values(values).returning({ id: schema.journalPosts.id });
+    if (!row) throw new Error("Failed to create post.");
+    id = row.id;
+  }
+  revalidatePath("/admin/journal");
+  revalidatePath("/journal");
+  revalidatePath(`/journal/${slug}`);
+  return { id: id!, slug };
+}
+
+export async function setJournalPublished(id: string, publish: boolean): Promise<void> {
+  await requireAdmin();
+  const post = await db.query.journalPosts.findFirst({
+    where: eq(schema.journalPosts.id, id),
+    columns: { slug: true, publishedAt: true },
+  });
+  if (!post) throw new Error("Post not found.");
+  await db
+    .update(schema.journalPosts)
+    .set({
+      status: publish ? "published" : "draft",
+      publishedAt: publish ? post.publishedAt ?? new Date() : post.publishedAt,
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.journalPosts.id, id));
+  revalidatePath("/admin/journal");
+  revalidatePath("/journal");
+  revalidatePath(`/journal/${post.slug}`);
+}
+
+export async function deleteJournalPost(id: string): Promise<void> {
+  await requireAdmin();
+  const post = await db.query.journalPosts.findFirst({
+    where: eq(schema.journalPosts.id, id),
+    columns: { slug: true },
+  });
+  await db.delete(schema.journalPosts).where(eq(schema.journalPosts.id, id));
+  revalidatePath("/admin/journal");
+  revalidatePath("/journal");
+  if (post) revalidatePath(`/journal/${post.slug}`);
 }
 
 export async function createDiscountAction(input: CreateDiscountInput) {

@@ -1,8 +1,12 @@
 /**
  * Journal (blog) content. Fact-based gardening guidance written to be genuinely
  * useful AND citable by AI answer engines, each post carries structured FAQs
- * that become FAQPage schema. Content lives here for now; a CMS can back it later.
+ * that become FAQPage schema. The original posts live in this file; posts
+ * authored in the admin live in the journal_posts table. The accessors below
+ * merge the two, with database posts taking precedence on a slug clash.
  */
+import { db, schema, eq, and } from "@wayland/db";
+
 export type JournalPost = {
   slug: string;
   title: string;
@@ -141,5 +145,47 @@ export const JOURNAL: JournalPost[] = [
 ];
 
 export function getPost(slug: string): JournalPost | undefined {
+  return JOURNAL.find((p) => p.slug === slug);
+}
+
+type JournalRow = typeof schema.journalPosts.$inferSelect;
+
+function fromRow(r: JournalRow): JournalPost {
+  return {
+    slug: r.slug,
+    title: r.title,
+    dek: r.dek,
+    category: r.category,
+    bodyHtml: r.bodyHtml,
+    faqs: r.faqs ?? [],
+    readingMinutes: r.readingMinutes,
+    date: (r.publishedAt ?? r.createdAt).toISOString(),
+  };
+}
+
+/** All published posts (database + static), newest first. */
+export async function getPublishedPosts(): Promise<JournalPost[]> {
+  let rows: JournalRow[] = [];
+  try {
+    rows = await db.select().from(schema.journalPosts).where(eq(schema.journalPosts.status, "published"));
+  } catch {
+    // If the table is unavailable, fall back to the static posts alone.
+  }
+  const bySlug = new Map<string, JournalPost>();
+  for (const p of JOURNAL) bySlug.set(p.slug, p);
+  for (const r of rows) bySlug.set(r.slug, fromRow(r));
+  return [...bySlug.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** A single published post by slug, database first then static. */
+export async function getPostBySlug(slug: string): Promise<JournalPost | undefined> {
+  try {
+    const row = await db.query.journalPosts.findFirst({
+      where: and(eq(schema.journalPosts.slug, slug), eq(schema.journalPosts.status, "published")),
+    });
+    if (row) return fromRow(row);
+  } catch {
+    // Fall through to static.
+  }
   return JOURNAL.find((p) => p.slug === slug);
 }

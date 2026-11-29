@@ -1,5 +1,6 @@
 import { db, sql } from "@wayland/db";
 import { computeMargin } from "./economics";
+import { getPricingSuggestions } from "./pricing";
 
 /** Friendly supplier/source names for known SKU prefixes (your #13). */
 const SOURCE_NAMES: Record<string, string> = {
@@ -398,6 +399,25 @@ export async function getActionQueue(): Promise<ManagerAction[]> {
   // low AOV erases interchange-plus savings, and a switch costs a checkout
   // rebuild plus a replacement for Stripe Tax. Flag it only once the volume is
   // large enough that ~0.4% of revenue is worth that trouble.
+  // Underpriced products: surface the proven-demand upside from the pricing engine.
+  try {
+    const pricing = await getPricingSuggestions();
+    if (pricing.summary.proposals > 0) {
+      const up = Math.round(pricing.summary.monthlyUpsideCents / 100);
+      a.push({
+        category: "Marketing",
+        priority: 3,
+        title: `${pricing.summary.proposals} product${pricing.summary.proposals === 1 ? "" : "s"} look underpriced`,
+        detail: up > 0
+          ? `Raising to target could add about $${up.toLocaleString()}/mo if volume holds. Review and approve each.`
+          : "Review the suggested price raises and approve the ones you like.",
+        href: "/admin/pricing",
+      });
+    }
+  } catch {
+    // Pricing is advisory; never let it break the action queue.
+  }
+
   const vol = Number((cardVol as unknown as { cents: number | string }[])[0]?.cents ?? 0);
   if (vol >= PROCESSOR_REVIEW_ANNUAL_CENTS) {
     const saves = Math.round((vol * 0.004) / 100);

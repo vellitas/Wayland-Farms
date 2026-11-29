@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { JOURNAL } from "@/lib/journal";
+import { getPublishedPosts } from "@/lib/journal";
 import { BotanicalRule } from "@/components/botanical";
+
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "The Journal, Growing Guides & Seed Knowledge",
@@ -13,8 +15,8 @@ function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 }
 
-export default function JournalIndex() {
-  const posts = [...JOURNAL].sort((a, b) => b.date.localeCompare(a.date));
+export default async function JournalIndex() {
+  const posts = await getPublishedPosts();
   return (
     <div className="mx-auto max-w-5xl px-4 py-16">
       <header className="text-center">

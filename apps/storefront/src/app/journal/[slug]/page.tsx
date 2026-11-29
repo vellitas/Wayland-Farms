@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getPost, JOURNAL } from "@/lib/journal";
+import { getPostBySlug, JOURNAL } from "@/lib/journal";
 import { BotanicalRule } from "@/components/botanical";
+
+export const revalidate = 300;
 
 export function generateStaticParams() {
   return JOURNAL.map((p) => ({ slug: p.slug }));
@@ -14,7 +16,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const post = getPost(slug);
+  const post = await getPostBySlug(slug);
   if (!post) return { title: "Journal" };
   return {
     title: post.title,
@@ -33,7 +35,7 @@ export default async function JournalPost({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const post = getPost(slug);
+  const post = await getPostBySlug(slug);
   if (!post) notFound();
 
   // Structured data, Article + FAQPage so answer engines can cite the post.

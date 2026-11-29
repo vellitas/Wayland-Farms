@@ -1,0 +1,275 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import {
+  generateJournalDraft,
+  saveJournalPost,
+  setJournalPublished,
+  deleteJournalPost,
+  type JournalInput,
+} from "../actions";
+
+export type AdminPost = {
+  id: string;
+  slug: string;
+  title: string;
+  dek: string;
+  category: string;
+  bodyHtml: string;
+  faqs: { q: string; a: string }[];
+  readingMinutes: number;
+  status: string;
+  updatedAt: string;
+};
+
+type Editor = JournalInput & { id?: string };
+
+const EMPTY: Editor = { title: "", slug: "", dek: "", category: "Growing", bodyHtml: "", faqs: [], readingMinutes: 5 };
+
+const input = "w-full rounded-lg border border-sand bg-white px-3 py-2 text-sm outline-none focus:border-moss";
+const lbl = "block text-xs font-medium uppercase tracking-wide text-stone mb-1";
+
+export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) {
+  const router = useRouter();
+  const [topic, setTopic] = useState("");
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [pending, start] = useTransition();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const working = pending || busy !== null;
+
+  const set = <K extends keyof Editor>(k: K, v: Editor[K]) => setEditor((e) => (e ? { ...e, [k]: v } : e));
+
+  const generate = () =>
+    start(async () => {
+      setErr(null);
+      setBusy("gen");
+      try {
+        const p = await generateJournalDraft(topic);
+        setEditor({ ...p });
+        setTopic("");
+      } catch (e) {
+        setErr((e as Error).message);
+      } finally {
+        setBusy(null);
+      }
+    });
+
+  const save = () =>
+    start(async () => {
+      if (!editor) return;
+      setErr(null);
+      setBusy("save");
+      try {
+        await saveJournalPost(editor);
+        setEditor(null);
+        router.refresh();
+      } catch (e) {
+        setErr((e as Error).message);
+      } finally {
+        setBusy(null);
+      }
+    });
+
+  const publishToggle = (p: AdminPost) =>
+    start(async () => {
+      setBusy(p.id);
+      try {
+        await setJournalPublished(p.id, p.status !== "published");
+        router.refresh();
+      } catch (e) {
+        setErr((e as Error).message);
+      } finally {
+        setBusy(null);
+      }
+    });
+
+  const remove = (p: AdminPost) =>
+    start(async () => {
+      if (!confirm(`Delete "${p.title}"? This cannot be undone.`)) return;
+      setBusy(p.id);
+      try {
+        await deleteJournalPost(p.id);
+        router.refresh();
+      } catch (e) {
+        setErr((e as Error).message);
+      } finally {
+        setBusy(null);
+      }
+    });
+
+  const editExisting = (p: AdminPost) =>
+    setEditor({
+      id: p.id,
+      title: p.title,
+      slug: p.slug,
+      dek: p.dek,
+      category: p.category,
+      bodyHtml: p.bodyHtml,
+      faqs: p.faqs,
+      readingMinutes: p.readingMinutes,
+    });
+
+  return (
+    <div className="space-y-8">
+      {/* Generator */}
+      <section className="rounded-xl border border-moss/30 bg-parchment p-5">
+        <h2 className="font-medium text-forest">Draft a new post</h2>
+        <p className="mt-1 text-sm text-stone">
+          Give Claude a topic or angle. It writes a full, fact-based guide with FAQs for you to review.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+            placeholder="e.g. Growing habaneros from seed in a short season"
+            className={`${input} flex-1 min-w-[16rem]`}
+          />
+          <button
+            onClick={generate}
+            disabled={working || !topic.trim()}
+            className="rounded-full bg-moss px-5 py-2 text-sm font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50"
+          >
+            {busy === "gen" ? "Writing…" : "Generate draft"}
+          </button>
+          <button
+            onClick={() => setEditor({ ...EMPTY })}
+            disabled={working}
+            className="rounded-full border border-moss px-5 py-2 text-sm font-medium text-moss-600 transition hover:bg-moss hover:text-cream disabled:opacity-50"
+          >
+            Write from scratch
+          </button>
+        </div>
+        {err && <p className="mt-3 text-sm text-clay">{err}</p>}
+      </section>
+
+      {/* Editor */}
+      {editor && (
+        <section className="rounded-xl border border-sand bg-white p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="font-medium text-forest">{editor.id ? "Edit post" : "Review draft"}</h2>
+            <button onClick={() => setEditor(null)} className="text-sm text-stone hover:text-ink">Close</button>
+          </div>
+          <div className="space-y-4">
+            <div>
+              <label className={lbl}>Title</label>
+              <input value={editor.title} onChange={(e) => set("title", e.target.value)} className={input} />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label className={lbl}>Slug</label>
+                <input value={editor.slug} onChange={(e) => set("slug", e.target.value)} className={input} />
+              </div>
+              <div>
+                <label className={lbl}>Category</label>
+                <input value={editor.category} onChange={(e) => set("category", e.target.value)} className={input} />
+              </div>
+              <div>
+                <label className={lbl}>Reading minutes</label>
+                <input type="number" value={editor.readingMinutes} onChange={(e) => set("readingMinutes", parseInt(e.target.value, 10) || 5)} className={input} />
+              </div>
+            </div>
+            <div>
+              <label className={lbl}>Dek (excerpt)</label>
+              <textarea value={editor.dek} onChange={(e) => set("dek", e.target.value)} rows={2} className={input} />
+            </div>
+            <div>
+              <label className={lbl}>Body (HTML)</label>
+              <textarea value={editor.bodyHtml} onChange={(e) => set("bodyHtml", e.target.value)} rows={16} className={`${input} font-mono text-xs`} />
+            </div>
+
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <label className={lbl}>FAQs (power the FAQ schema)</label>
+                <button
+                  onClick={() => set("faqs", [...editor.faqs, { q: "", a: "" }])}
+                  className="text-xs font-medium text-moss-600 hover:underline"
+                >
+                  + Add FAQ
+                </button>
+              </div>
+              <div className="space-y-3">
+                {editor.faqs.map((f, i) => (
+                  <div key={i} className="rounded-lg border border-sand p-3">
+                    <div className="flex items-start gap-2">
+                      <div className="flex-1 space-y-2">
+                        <input
+                          value={f.q}
+                          onChange={(e) => set("faqs", editor.faqs.map((x, j) => (j === i ? { ...x, q: e.target.value } : x)))}
+                          placeholder="Question"
+                          className={input}
+                        />
+                        <textarea
+                          value={f.a}
+                          onChange={(e) => set("faqs", editor.faqs.map((x, j) => (j === i ? { ...x, a: e.target.value } : x)))}
+                          placeholder="Answer"
+                          rows={2}
+                          className={input}
+                        />
+                      </div>
+                      <button
+                        onClick={() => set("faqs", editor.faqs.filter((_, j) => j !== i))}
+                        className="shrink-0 text-xs text-clay hover:underline"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                onClick={save}
+                disabled={working}
+                className="rounded-full bg-moss px-7 py-2.5 font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50"
+              >
+                {busy === "save" ? "Saving…" : editor.id ? "Save changes" : "Save as draft"}
+              </button>
+              <span className="text-sm text-stone">Saving keeps it a draft. Publish from the list below when ready.</span>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Posts list */}
+      <section>
+        <h2 className="mb-3 font-medium text-forest">Posts</h2>
+        {initialPosts.length === 0 ? (
+          <p className="text-sm text-stone">No posts yet. Draft one above.</p>
+        ) : (
+          <ul className="divide-y divide-sand rounded-xl border border-sand bg-white">
+            {initialPosts.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-forest">{p.title}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                        p.status === "published" ? "bg-moss/15 text-moss-600" : "bg-ochre/15 text-ink"
+                      }`}
+                    >
+                      {p.status === "published" ? "Published" : "Draft"}
+                    </span>
+                    <span className="rounded-full bg-sand px-2 py-0.5 text-xs text-stone">{p.category}</span>
+                  </div>
+                  <p className="mt-1 truncate text-sm text-stone">{p.dek}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-3 text-sm">
+                  <a href={`/journal/${p.slug}`} target="_blank" rel="noreferrer" className="text-moss hover:underline">View ↗</a>
+                  <button onClick={() => editExisting(p)} disabled={working} className="text-ink hover:text-moss disabled:opacity-50">Edit</button>
+                  <button onClick={() => publishToggle(p)} disabled={working} className="font-medium text-moss-600 hover:underline disabled:opacity-50">
+                    {busy === p.id ? "…" : p.status === "published" ? "Unpublish" : "Publish"}
+                  </button>
+                  <button onClick={() => remove(p)} disabled={working} className="text-clay hover:underline disabled:opacity-50">Delete</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
