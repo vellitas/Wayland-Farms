@@ -6,3 +6,4 @@ export * from "./customers";
 export * from "./orders";
 export * from "./stock-notifications";
 export * from "./abandoned-carts";
+export * from "./competitor-reports";
