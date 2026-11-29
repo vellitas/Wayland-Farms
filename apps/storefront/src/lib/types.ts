@@ -20,6 +20,8 @@ export type Product = {
   // Parsed facets (best-effort from description until the Phase 3 enrichment pass).
   daysToMaturity: number | null;
   organic: boolean;
+  seoTitle: string | null;
+  seoDescription: string | null;
 };
 
 export type MaturityBucket = "early" | "mid" | "late";

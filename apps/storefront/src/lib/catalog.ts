@@ -36,6 +36,8 @@ function toProduct(p: ProductRow): Product {
     inStock,
     daysToMaturity: p.daysToMaturity ?? null,
     organic: p.organic,
+    seoTitle: p.seoTitle ?? null,
+    seoDescription: p.seoDescription ?? null,
   };
 }
 

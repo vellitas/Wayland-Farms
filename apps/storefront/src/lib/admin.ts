@@ -186,7 +186,7 @@ export type ManagerAction = {
 
 export async function getActionQueue(): Promise<ManagerAction[]> {
   const unitsSub = sql`left join (select product_id, sum(quantity) units from order_items group by product_id) s on s.product_id = p.id`;
-  const [openO, waitlist, drafts, oosBest, lowBest, carts] = await Promise.all([
+  const [openO, waitlist, drafts, oosBest, lowBest, carts, seoIssues] = await Promise.all([
     db.execute(sql`select count(*)::int n, coalesce(floor(extract(epoch from now() - min(created_at)) / 86400), 0)::int oldest_days
       from orders where fulfillment_status in ('awaiting_processing','processing')`),
     db.execute(sql`
@@ -211,6 +211,10 @@ export async function getActionQueue(): Promise<ManagerAction[]> {
       order by units desc limit 5`),
     db.execute(sql`select count(*)::int n, coalesce(sum(amount_total_cents),0)::int cents
       from abandoned_carts where recovered_at is null and created_at > now() - interval '7 days'`),
+    db.execute(sql`select count(distinct p.id)::int n from products p join order_items oi on oi.product_id = p.id
+      where p.enabled = true and (
+        p.seo_title is null or p.seo_title = '' or length(p.seo_title) > 60
+        or p.seo_description is null or p.seo_description = '' or length(p.seo_description) > 160)`),
   ]);
 
   const a: ManagerAction[] = [];
@@ -239,6 +243,10 @@ export async function getActionQueue(): Promise<ManagerAction[]> {
   const c = (carts as unknown as { n: number; cents: number }[])[0];
   if (c && c.n > 0) {
     a.push({ category: "Marketing", priority: 6, title: `${c.n} cart${c.n === 1 ? "" : "s"} abandoned this week ($${(c.cents / 100).toFixed(0)})`, detail: "Recovery emails sent automatically. Review for patterns or a coupon.", href: "/admin/abandoned" });
+  }
+  const seo = (seoIssues as unknown as { n: number }[])[0];
+  if (seo && seo.n > 0) {
+    a.push({ category: "Marketing", priority: 7, title: `Optimize SEO on ${seo.n} selling product${seo.n === 1 ? "" : "s"}`, detail: "Missing or over-long titles and meta descriptions hurt search click-through.", href: "/admin/seo" });
   }
   return a.sort((x, y) => x.priority - y.priority);
 }

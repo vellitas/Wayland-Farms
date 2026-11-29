@@ -22,14 +22,17 @@ export async function generateMetadata({
   const { slug } = await params;
   const p = await getProductBySlug(slug);
   if (!p) return { title: "Product" };
-  const description = excerpt(p.description) || `${p.name}, heirloom & rare seeds from Wayland Farms.`;
+  // Prefer the editor-managed SEO fields; fall back to name + description excerpt.
+  const title = p.seoTitle?.trim() || p.name;
+  const description =
+    p.seoDescription?.trim() || excerpt(p.description) || `${p.name}, heirloom & rare seeds from Wayland Farms.`;
   return {
-    title: p.name,
+    title,
     description,
     alternates: { canonical: `/product/${slug}` },
     openGraph: {
       type: "website",
-      title: p.name,
+      title,
       description,
       images: p.imageUrl ? [{ url: p.imageUrl }] : undefined,
     },

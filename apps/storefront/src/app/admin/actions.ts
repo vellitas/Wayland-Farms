@@ -11,6 +11,7 @@ import { SITE_URL } from "@/lib/site";
 import { runImport, type ImportResult } from "@/lib/ai-import";
 import { rehostImage, putImage, contentType } from "@/lib/storage";
 import { createDiscount, setDiscountActive, type CreateDiscountInput } from "@/lib/discounts";
+import { generateSeoFor } from "@/lib/seo";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -345,6 +346,27 @@ export async function draftProductFromSources(input: {
 }): Promise<ImportResult> {
   await requireAdmin();
   return runImport(input);
+}
+
+export async function generateSeo(productId: string): Promise<{ seoTitle: string; seoDescription: string }> {
+  await requireAdmin();
+  const p = await db.query.products.findFirst({
+    where: eq(schema.products.id, productId),
+    columns: { name: true, description: true },
+  });
+  if (!p) throw new Error("Product not found.");
+  return generateSeoFor({ name: p.name, description: p.description ?? "" });
+}
+
+export async function applySeo(productId: string, seoTitle: string, seoDescription: string) {
+  await requireAdmin();
+  await db
+    .update(schema.products)
+    .set({ seoTitle: seoTitle.trim() || null, seoDescription: seoDescription.trim() || null, updatedAt: new Date() })
+    .where(eq(schema.products.id, productId));
+  const prod = await db.query.products.findFirst({ where: eq(schema.products.id, productId), columns: { slug: true } });
+  revalidatePath("/admin/seo");
+  if (prod) revalidatePath(`/product/${prod.slug}`);
 }
 
 export async function createDiscountAction(input: CreateDiscountInput) {
