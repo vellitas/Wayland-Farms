@@ -1,4 +1,5 @@
 import { db, sql } from "@wayland/db";
+import { computeMargin } from "./economics";
 
 /** Friendly supplier/source names for known SKU prefixes (your #13). */
 const SOURCE_NAMES: Record<string, string> = {
@@ -172,6 +173,59 @@ export async function getDashboard(): Promise<Dashboard> {
   };
 }
 
+// ---- unit economics -------------------------------------------------------
+
+export type MarginRow = {
+  id: string;
+  name: string;
+  slug: string;
+  priceCents: number;
+  costCents: number | null;
+  units: number;
+  marginCents: number;
+  marginPct: number;
+  known: boolean;
+};
+
+export async function getMargins(): Promise<{
+  rows: MarginRow[];
+  summary: { sellers: number; costed: number; belowCost: number; avgMarginPct: number };
+}> {
+  const data = (await db.execute(sql`
+    select p.id, p.name, p.slug,
+      coalesce(p.price_from_cents, v.price_cents, 0)::int price,
+      v.cost_cents,
+      coalesce(s.units, 0)::int units
+    from products p
+    join variants v on v.product_id = p.id
+    left join (select product_id, sum(quantity) units from order_items group by product_id) s on s.product_id = p.id
+    where p.enabled = true
+    order by units desc nulls last, p.name`)) as unknown as {
+    id: string; name: string; slug: string; price: number; cost_cents: number | null; units: number;
+  }[];
+
+  const rows: MarginRow[] = data.map((r) => {
+    const m = computeMargin(r.price, r.cost_cents);
+    return {
+      id: r.id, name: r.name, slug: r.slug, priceCents: r.price, costCents: r.cost_cents, units: r.units,
+      marginCents: m.marginCents, marginPct: m.marginPct, known: m.known,
+    };
+  });
+
+  const sold = rows.filter((r) => r.units > 0);
+  const soldKnown = sold.filter((r) => r.known);
+  const avgMarginPct = soldKnown.length ? soldKnown.reduce((s, r) => s + r.marginPct, 0) / soldKnown.length : 0;
+  return {
+    rows,
+    summary: {
+      sellers: sold.length,
+      costed: sold.filter((r) => r.known).length,
+      belowCost: soldKnown.filter((r) => r.marginCents < 0).length,
+      avgMarginPct,
+    },
+  };
+}
+
 // ---- business manager: ranked weekly action queue ------------------------
 // Each item is a recommendation with a reason and a link to act (propose + approve;
 // nothing changes automatically). Lower priority number = more urgent.
@@ -186,7 +240,7 @@ export type ManagerAction = {
 
 export async function getActionQueue(): Promise<ManagerAction[]> {
   const unitsSub = sql`left join (select product_id, sum(quantity) units from order_items group by product_id) s on s.product_id = p.id`;
-  const [openO, waitlist, drafts, oosBest, lowBest, carts, seoIssues] = await Promise.all([
+  const [openO, waitlist, drafts, oosBest, lowBest, carts, seoIssues, noCost, belowCost] = await Promise.all([
     db.execute(sql`select count(*)::int n, coalesce(floor(extract(epoch from now() - min(created_at)) / 86400), 0)::int oldest_days
       from orders where fulfillment_status in ('awaiting_processing','processing')`),
     db.execute(sql`
@@ -215,6 +269,13 @@ export async function getActionQueue(): Promise<ManagerAction[]> {
       where p.enabled = true and (
         p.seo_title is null or p.seo_title = '' or length(p.seo_title) > 60
         or p.seo_description is null or p.seo_description = '' or length(p.seo_description) > 160)`),
+    db.execute(sql`select count(distinct p.id)::int n from products p
+      join variants v on v.product_id = p.id join order_items oi on oi.product_id = p.id
+      where p.enabled = true and v.cost_cents is null`),
+    db.execute(sql`select count(distinct p.id)::int n from products p
+      join variants v on v.product_id = p.id join order_items oi on oi.product_id = p.id
+      where p.enabled = true and v.cost_cents is not null
+        and (v.price_cents - v.cost_cents - 60 - round(v.price_cents * 0.029)) < 0`),
   ]);
 
   const a: ManagerAction[] = [];
@@ -247,6 +308,14 @@ export async function getActionQueue(): Promise<ManagerAction[]> {
   const seo = (seoIssues as unknown as { n: number }[])[0];
   if (seo && seo.n > 0) {
     a.push({ category: "Marketing", priority: 7, title: `Optimize SEO on ${seo.n} selling product${seo.n === 1 ? "" : "s"}`, detail: "Missing or over-long titles and meta descriptions hurt search click-through.", href: "/admin/seo" });
+  }
+  const below = (belowCost as unknown as { n: number }[])[0];
+  if (below && below.n > 0) {
+    a.push({ category: "Catalog", priority: 1, title: `${below.n} product${below.n === 1 ? "" : "s"} sell below cost`, detail: "Price does not cover unit cost plus packaging and fees. Raise the price or the cost is wrong.", href: "/admin/margins" });
+  }
+  const nc = (noCost as unknown as { n: number }[])[0];
+  if (nc && nc.n > 0) {
+    a.push({ category: "Catalog", priority: 5, title: `Add unit costs to ${nc.n} selling product${nc.n === 1 ? "" : "s"}`, detail: "Enter costs to unlock margin tracking and advertising guidance.", href: "/admin/margins" });
   }
   return a.sort((x, y) => x.priority - y.priority);
 }

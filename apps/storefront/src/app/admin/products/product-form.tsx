@@ -4,6 +4,8 @@ import Image from "next/image";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { SUPPLIERS } from "@/lib/suppliers";
+import { computeMargin } from "@/lib/economics";
+import { formatPrice } from "@/lib/format";
 import { createProduct, updateProduct, uploadProductImage, type ProductInput } from "../actions";
 
 const SUN: [string, string][] = [
@@ -104,8 +106,21 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
           </div>
           <Field label="Price ($)" type="number" value={form.price} onChange={(v) => set("price", v)} />
           <Field label="Compare-at ($)" type="number" value={form.compareAt} onChange={(v) => set("compareAt", v)} />
+          <Field label="Unit cost ($)" type="number" value={form.cost} onChange={(v) => set("cost", v)} />
           <Field label="Stock" type="number" value={form.stock} onChange={(v) => set("stock", v)} />
         </div>
+        {(() => {
+          const priceC = Math.round((parseFloat(form.price) || 0) * 100);
+          const costC = form.cost.trim() ? Math.round(parseFloat(form.cost) * 100) : null;
+          const m = computeMargin(priceC, costC);
+          if (!m.known || priceC <= 0) return null;
+          return (
+            <p className={`mt-3 text-sm ${m.marginCents < 0 ? "text-clay" : "text-stone"}`}>
+              Est. margin <strong className="text-ink">{formatPrice(m.marginCents)}</strong> ({Math.round(m.marginPct * 100)}%) per sale, after packaging and payment fees. You can spend up to{" "}
+              <strong className="text-ink">{formatPrice(m.maxAcquisitionCents)}</strong> to acquire a sale and break even.
+            </p>
+          );
+        })()}
         <div className="mt-4 flex gap-6">
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.enabled} onChange={(e) => set("enabled", e.target.checked)} className="accent-moss" />

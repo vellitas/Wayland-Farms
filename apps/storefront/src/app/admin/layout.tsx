@@ -30,6 +30,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Link href="/admin/abandoned" className="hover:text-moss">Abandoned</Link>
             <Link href="/admin/discounts" className="hover:text-moss">Discounts</Link>
             <Link href="/admin/seo" className="hover:text-moss">SEO</Link>
+            <Link href="/admin/margins" className="hover:text-moss">Margins</Link>
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm text-stone">
             <span>{user.email}</span>

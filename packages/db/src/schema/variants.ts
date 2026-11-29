@@ -18,6 +18,7 @@ export const variants = pgTable("variants", {
   name: text("name").notNull(), // "Packet", "1/4 oz", etc.
   priceCents: integer("price_cents").notNull(),
   compareAtPriceCents: integer("compare_at_price_cents"),
+  costCents: integer("cost_cents"), // unit cost (seed + packet) for margin math; null = unknown
 
   // Unit economics for the PDP "per seed" comparison growers want.
   seedCount: integer("seed_count"),

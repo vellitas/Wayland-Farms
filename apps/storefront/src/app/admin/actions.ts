@@ -163,6 +163,7 @@ export type ProductInput = {
   sku: string;
   price: string;
   compareAt: string;
+  cost: string;
   stock: string;
   enabled: boolean;
   featured: boolean;
@@ -226,10 +227,11 @@ export async function updateProduct(id: string, data: ProductInput) {
   await db.update(schema.products).set(row).where(eq(schema.products.id, id));
   const v = await db.query.variants.findFirst({ where: eq(schema.variants.productId, id) });
   const stock = parseInt(data.stock || "0", 10) || 0;
+  const costCents = data.cost.trim() ? Math.round(parseFloat(data.cost) * 100) : null;
   if (v) {
-    await db.update(schema.variants).set({ priceCents, stock, updatedAt: new Date() }).where(eq(schema.variants.id, v.id));
+    await db.update(schema.variants).set({ priceCents, costCents, stock, updatedAt: new Date() }).where(eq(schema.variants.id, v.id));
   } else {
-    await db.insert(schema.variants).values({ productId: id, sku: data.sku || row.slug, name: "Default", priceCents, stock });
+    await db.insert(schema.variants).values({ productId: id, sku: data.sku || row.slug, name: "Default", priceCents, costCents, stock });
   }
   // Primary image: paste a (licensed) URL; remote images are copied to our storage.
   const newImg = data.imageUrl.trim();
@@ -271,6 +273,7 @@ export async function createProduct(data: ProductInput): Promise<{ id: string }>
     sku,
     name: "Default",
     priceCents,
+    costCents: data.cost.trim() ? Math.round(parseFloat(data.cost) * 100) : null,
     stock: parseInt(data.stock || "0", 10) || 0,
   });
   if (data.imageUrl.trim()) {

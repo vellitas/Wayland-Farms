@@ -11,6 +11,7 @@ const EMPTY: ProductInput = {
   sku: "",
   price: "",
   compareAt: "",
+  cost: "",
   stock: "0",
   enabled: true,
   featured: false,
