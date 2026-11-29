@@ -23,11 +23,16 @@ const nextConfig = {
   experimental: { serverActions: { bodySizeLimit: "12mb" } },
   images: {
     remotePatterns: [
-      // Ecwid CDN (legacy — being migrated off).
+      // Ecwid CDN (legacy, being migrated off).
       { protocol: "https", hostname: "d2j6dbq0eux0bg.cloudfront.net" },
       // Supabase Storage (re-hosted product images).
       { protocol: "https", hostname: "bniyrghidaieoeuzzprv.supabase.co" },
     ],
+    // Fewer breakpoints = fewer optimization "transformations" (Vercel free tier
+    // caps these). A lean set still covers phones through desktop retina.
+    deviceSizes: [640, 828, 1200, 1920],
+    imageSizes: [48, 96, 256, 384],
+    minimumCacheTTL: 86400, // 1 day (cuts re-transforms; re-uploaded photos still refresh next day)
   },
 };
 

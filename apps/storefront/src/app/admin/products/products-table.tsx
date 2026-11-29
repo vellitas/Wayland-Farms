@@ -112,7 +112,7 @@ export function ProductsTable({ products }: { products: AdminProduct[] }) {
               <td className="px-2 py-2">
                 <div className="flex items-center gap-3">
                   <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-parchment">
-                    {p.image && <Image src={p.image} alt="" fill sizes="40px" className="object-cover" />}
+                    {p.image && <Image src={p.image} alt="" fill sizes="40px" className="object-cover" unoptimized />}
                   </div>
                   <div className="min-w-0">
                     <Link href={`/admin/products/${p.id}/edit`} className="block truncate font-medium text-forest hover:text-moss">
