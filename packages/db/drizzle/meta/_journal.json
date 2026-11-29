@@ -50,6 +50,13 @@
       "when": 1795932218092,
       "tag": "0006_living_the_stranger",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795933930645,
+      "tag": "0007_skinny_havok",
+      "breakpoints": true
     }
   ]
 }

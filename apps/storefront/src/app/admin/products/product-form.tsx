@@ -151,6 +151,27 @@ export function ProductForm({ productId, initial }: { productId?: string; initia
             </p>
           );
         })()}
+        <div className="mt-4">
+          <label className={lbl}>Supplier reorder URL</label>
+          <div className="flex items-center gap-2">
+            <input
+              value={form.supplierUrl}
+              onChange={(e) => set("supplierUrl", e.target.value)}
+              placeholder="https://supplier.com/product..."
+              className={input}
+            />
+            {form.supplierUrl && (
+              <a
+                href={form.supplierUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="shrink-0 rounded-full border border-moss px-4 py-2 text-xs font-medium text-moss-600 transition hover:bg-moss hover:text-cream"
+              >
+                Reorder ↗
+              </a>
+            )}
+          </div>
+        </div>
         <div className="mt-4 flex gap-6">
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.enabled} onChange={(e) => set("enabled", e.target.checked)} className="accent-moss" />

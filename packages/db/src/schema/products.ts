@@ -27,6 +27,8 @@ export const products = pgTable("products", {
   featured: boolean("featured").notNull().default(false),
   // Where we source the seed from (editable; seeded from legacy SKU prefix).
   supplier: text("supplier"),
+  // Direct supplier reorder link, surfaced in the restock workflow.
+  supplierUrl: text("supplier_url"),
 
   // Price shown as "from" — the authoritative per-variant price lives on variants.
   // Denormalized here for cheap list/sort/filter without joining every variant.

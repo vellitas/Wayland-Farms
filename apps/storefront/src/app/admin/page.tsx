@@ -113,24 +113,34 @@ export default async function AdminDashboard() {
           ) : (
             <ul className="mt-3 divide-y divide-sand">
               {d.stock.items.map((p) => (
-                <li key={p.id}>
-                  <Link href={`/admin/products/${p.id}/edit`} className="flex items-center justify-between gap-3 py-2.5 text-sm hover:text-moss">
-                    <span className="min-w-0 truncate text-forest">{p.name}</span>
-                    <span className="flex shrink-0 items-center gap-2">
-                      {p.waiting > 0 && (
-                        <span className="rounded-full bg-moss/15 px-2 py-0.5 text-xs font-medium text-moss-600">
-                          {p.waiting} waiting
-                        </span>
-                      )}
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                          p.stock === 0 ? "bg-clay/10 text-clay" : "bg-ochre/15 text-ink"
-                        }`}
-                      >
-                        {p.stock === 0 ? "Out" : `${p.stock} left`}
-                      </span>
-                    </span>
+                <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                  <Link href={`/admin/products/${p.id}/edit`} className="min-w-0 truncate text-forest hover:text-moss">
+                    {p.name}
                   </Link>
+                  <span className="flex shrink-0 items-center gap-2">
+                    {p.waiting > 0 && (
+                      <span className="rounded-full bg-moss/15 px-2 py-0.5 text-xs font-medium text-moss-600">
+                        {p.waiting} waiting
+                      </span>
+                    )}
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                        p.stock === 0 ? "bg-clay/10 text-clay" : "bg-ochre/15 text-ink"
+                      }`}
+                    >
+                      {p.stock === 0 ? "Out" : `${p.stock} left`}
+                    </span>
+                    {p.supplierUrl && (
+                      <a
+                        href={p.supplierUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-full border border-moss px-2.5 py-0.5 text-xs font-medium text-moss-600 transition hover:bg-moss hover:text-cream"
+                      >
+                        Reorder ↗
+                      </a>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>

@@ -161,6 +161,7 @@ export type ProductInput = {
   name: string;
   slug: string;
   supplier: string;
+  supplierUrl: string;
   sku: string;
   price: string;
   compareAt: string;
@@ -190,6 +191,7 @@ function productFields(data: ProductInput) {
       name: data.name.trim(),
       slug: (data.slug || slugify(data.name)).trim(),
       supplier: data.supplier || null,
+      supplierUrl: data.supplierUrl.trim() || null,
       priceFromCents: priceCents,
       compareAtPriceCents: data.compareAt ? Math.round(parseFloat(data.compareAt) * 100) : null,
       enabled: data.enabled,

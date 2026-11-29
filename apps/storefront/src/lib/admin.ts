@@ -96,7 +96,7 @@ export type Dashboard = {
     count: number;
     orders: { id: string; orderNumber: number; email: string; totalCents: number; fulfillmentStatus: string; createdAt: Date }[];
   };
-  stock: { oos: number; low: number; items: { id: string; name: string; slug: string; sku: string; stock: number; waiting: number }[] };
+  stock: { oos: number; low: number; items: { id: string; name: string; slug: string; sku: string; stock: number; waiting: number; supplierUrl: string | null }[] };
   topSellers: { id: string; name: string; slug: string; units: number; revCents: number }[];
 };
 
@@ -138,7 +138,7 @@ export async function getDashboard(): Promise<Dashboard> {
              count(*) filter (where v.stock between 1 and 5)::int low
       from variants v join products p on p.id = v.product_id where p.enabled = true`),
     db.execute(sql`
-      select p.id, p.name, p.slug, p.sku, v.stock::int stock,
+      select p.id, p.name, p.slug, p.sku, v.stock::int stock, p.supplier_url as "supplierUrl",
         (select count(*)::int from stock_notifications sn where sn.product_id = p.id and sn.notified_at is null) waiting
       from variants v join products p on p.id = v.product_id
       where p.enabled = true and v.stock <= 5
@@ -172,7 +172,7 @@ export async function getDashboard(): Promise<Dashboard> {
     },
     stock: {
       oos: Number(sc.oos), low: Number(sc.low),
-      items: (stockItems as unknown as { id: string; name: string; slug: string; sku: string; stock: number; waiting: number }[]),
+      items: (stockItems as unknown as { id: string; name: string; slug: string; sku: string; stock: number; waiting: number; supplierUrl: string | null }[]),
     },
     topSellers: (top as unknown as { id: string; name: string; slug: string; units: number; rev: number }[]).map((t) => ({
       id: t.id, name: t.name, slug: t.slug, units: t.units, revCents: t.rev,

@@ -8,6 +8,7 @@ const EMPTY: ProductInput = {
   name: "",
   slug: "",
   supplier: "Wayland Chiles",
+  supplierUrl: "",
   sku: "",
   price: "",
   compareAt: "",

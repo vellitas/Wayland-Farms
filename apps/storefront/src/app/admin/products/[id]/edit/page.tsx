@@ -20,6 +20,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
     name: p.name,
     slug: p.slug,
     supplier: p.supplier ?? "",
+    supplierUrl: p.supplierUrl ?? "",
     sku: p.sku,
     price: ((p.priceFromCents ?? v?.priceCents ?? 0) / 100).toString(),
     compareAt: p.compareAtPriceCents ? (p.compareAtPriceCents / 100).toString() : "",
