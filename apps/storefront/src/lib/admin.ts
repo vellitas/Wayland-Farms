@@ -233,6 +233,67 @@ export async function getMargins(): Promise<{
   };
 }
 
+// ---- advertising readiness ------------------------------------------------
+// Advertise where you have margin, proven demand, and stock. A product's margin
+// is the most you can pay to acquire a sale (max CPA); breakeven ROAS is price
+// divided by margin.
+
+export type AdCandidate = {
+  id: string;
+  name: string;
+  slug: string;
+  priceCents: number;
+  marginCents: number;
+  marginPct: number;
+  units: number;
+  stock: number;
+  maxCpaCents: number;
+  breakevenRoas: number;
+};
+
+export async function getAdvertising(): Promise<{
+  candidates: AdCandidate[];
+  summary: { costed: number; candidates: number; suggestedTestBudgetCents: number };
+}> {
+  const data = (await db.execute(sql`
+    select p.id, p.name, p.slug,
+      coalesce(p.price_from_cents, v.price_cents, 0)::int price,
+      v.cost_cents,
+      v.stock::int stock,
+      coalesce(s.units, 0)::int units
+    from products p join variants v on v.product_id = p.id
+    left join (select product_id, sum(quantity) units from order_items group by product_id) s on s.product_id = p.id
+    where p.enabled = true`)) as unknown as {
+    id: string; name: string; slug: string; price: number; cost_cents: number | null; stock: number; units: number;
+  }[];
+
+  const enriched = data.map((r) => {
+    const m = computeMargin(r.price, r.cost_cents);
+    return { ...r, known: m.known, marginCents: m.marginCents, marginPct: m.marginPct };
+  });
+
+  const candidates: AdCandidate[] = enriched
+    .filter((r) => r.known && r.marginCents > 0 && r.stock > 0 && r.units > 0 && r.marginPct >= 0.25)
+    .map((r) => ({
+      id: r.id, name: r.name, slug: r.slug, priceCents: r.price,
+      marginCents: r.marginCents, marginPct: r.marginPct, units: r.units, stock: r.stock,
+      maxCpaCents: r.marginCents, breakevenRoas: r.marginCents > 0 ? r.price / r.marginCents : 0,
+    }))
+    // Rank by margin weighted by proven demand.
+    .sort((a, b) => b.marginCents * Math.log(1 + b.units) - a.marginCents * Math.log(1 + a.units));
+
+  // A conservative starting budget: roughly 3x the max CPA of the top candidates.
+  const topCpa = candidates.slice(0, 10).reduce((s, c) => s + c.maxCpaCents, 0);
+  return {
+    candidates,
+    summary: {
+      costed: enriched.filter((r) => r.known).length,
+      candidates: candidates.length,
+      suggestedTestBudgetCents: Math.round(topCpa * 3),
+    },
+  };
+}
+
 // ---- business manager: ranked weekly action queue ------------------------
 // Each item is a recommendation with a reason and a link to act (propose + approve;
 // nothing changes automatically). Lower priority number = more urgent.
