@@ -299,16 +299,22 @@ export async function getAdvertising(): Promise<{
 // nothing changes automatically). Lower priority number = more urgent.
 
 export type ManagerAction = {
-  category: "Fulfillment" | "Restock" | "Catalog" | "Low stock" | "Marketing";
+  category: "Fulfillment" | "Restock" | "Catalog" | "Low stock" | "Marketing" | "Finance";
   priority: number;
   title: string;
   detail: string;
   href: string;
 };
 
+// Flag a payment-processor re-evaluation once trailing-12-month card volume is
+// large enough that interchange-plus (e.g. Helcim) could save more than the
+// switching cost (rebuild + a replacement tax service) would eat. ~0.4% of
+// volume is the rough gross saving.
+const PROCESSOR_REVIEW_ANNUAL_CENTS = 10_000_000; // $100k/yr
+
 export async function getActionQueue(): Promise<ManagerAction[]> {
   const unitsSub = sql`left join (select product_id, sum(quantity) units from order_items group by product_id) s on s.product_id = p.id`;
-  const [openO, waitlist, drafts, oosBest, lowBest, carts, seoIssues, noCost, belowCost] = await Promise.all([
+  const [openO, waitlist, drafts, oosBest, lowBest, carts, seoIssues, noCost, belowCost, cardVol] = await Promise.all([
     db.execute(sql`select count(*)::int n, coalesce(floor(extract(epoch from now() - min(created_at)) / 86400), 0)::int oldest_days
       from orders where fulfillment_status in ('awaiting_processing','processing')`),
     db.execute(sql`
@@ -344,6 +350,9 @@ export async function getActionQueue(): Promise<ManagerAction[]> {
       join variants v on v.product_id = p.id join order_items oi on oi.product_id = p.id
       where p.enabled = true and v.cost_cents is not null
         and (v.price_cents - v.cost_cents - 60 - round(v.price_cents * 0.029)) < 0`),
+    db.execute(sql`select coalesce(sum(total_cents),0)::bigint cents
+      from orders where payment_status in ('paid','partially_refunded')
+        and created_at > now() - interval '365 days'`),
   ]);
 
   const a: ManagerAction[] = [];
@@ -384,6 +393,21 @@ export async function getActionQueue(): Promise<ManagerAction[]> {
   const nc = (noCost as unknown as { n: number }[])[0];
   if (nc && nc.n > 0) {
     a.push({ category: "Catalog", priority: 5, title: `Add unit costs to ${nc.n} selling product${nc.n === 1 ? "" : "s"}`, detail: "Enter costs to unlock margin tracking and advertising guidance.", href: "/admin/margins" });
+  }
+  // Payment processor re-evaluation. Below ~$100k/yr the fixed-fee floor of a
+  // low AOV erases interchange-plus savings, and a switch costs a checkout
+  // rebuild plus a replacement for Stripe Tax. Flag it only once the volume is
+  // large enough that ~0.4% of revenue is worth that trouble.
+  const vol = Number((cardVol as unknown as { cents: number | string }[])[0]?.cents ?? 0);
+  if (vol >= PROCESSOR_REVIEW_ANNUAL_CENTS) {
+    const saves = Math.round((vol * 0.004) / 100);
+    a.push({
+      category: "Finance",
+      priority: 8,
+      title: "Re-evaluate your payment processor",
+      detail: `Card volume is about $${Math.round(vol / 100).toLocaleString()}/yr. Interchange-plus pricing (e.g. Helcim) could save roughly $${saves.toLocaleString()}/yr now, likely worth weighing against the switch cost and losing Stripe Tax.`,
+      href: "/admin/margins",
+    });
   }
   return a.sort((x, y) => x.priority - y.priority);
 }

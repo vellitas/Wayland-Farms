@@ -11,6 +11,7 @@ const CATEGORY_STYLE: Record<string, string> = {
   Catalog: "bg-moss/15 text-moss-600",
   "Low stock": "bg-ochre/15 text-ink",
   Marketing: "bg-sage/15 text-forest",
+  Finance: "bg-forest/10 text-forest",
 };
 
 export default async function AdminDashboard() {
