@@ -5,10 +5,11 @@ import { readFileSync } from "node:fs";
 
 /**
  * Bulk-load unit economics from the cost sheet. Matches on SKU and loads:
- *   your_unit_cost_usd -> variant.costCents       (seed cost per packet)
- *   WF Package Size     -> variant.seedCount       (seeds per packet)
- *   Supplier            -> product.supplier
- *   URL                 -> product.supplierUrl     (reorder link)
+ *   your_unit_cost_usd        -> variant.costCents   (cost on actual seeds incl. extras)
+ *   advertised package size   -> variant.seedCount   (the count we SHOW customers, not
+ *                                                      the actual-with-extras "+" count)
+ *   Supplier                  -> product.supplier
+ *   URL                       -> product.supplierUrl (reorder link)
  *
  *   pnpm --filter @wayland/db exec tsx scripts/import-costs.ts <path-to.csv>
  *
@@ -50,7 +51,8 @@ async function main() {
   };
   const iSku = find("sku");
   const iCost = find("your_unit_cost_usd", "unit_cost", "cost_usd");
-  const iSeeds = find("wf package size", "package size", "seed count", "variant count");
+  // Customer-facing seed count: the LISTED size we advertise (not the actual-with-extras count).
+  const iSeeds = find("listed packet size", "listed size", "listed", "advertised packet size", "advertised");
   const iSupplier = find("supplier");
   const iUrl = find("url");
   if (iSku < 0 || iCost < 0) throw new Error(`Could not find sku/cost columns. Header: ${header.join("|")}`);
