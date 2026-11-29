@@ -16,7 +16,8 @@ export const journalPosts = pgTable("journal_posts", {
   bodyHtml: text("body_html").notNull(),
   faqs: jsonb("faqs").$type<{ q: string; a: string }[]>().notNull().default([]),
   readingMinutes: integer("reading_minutes").notNull().default(5),
-  status: text("status").notNull().default("draft"), // draft | published
+  status: text("status").notNull().default("draft"), // draft | scheduled | published
+  publishAt: timestamp("publish_at", { withTimezone: true }), // when a scheduled post should go live
   publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

@@ -551,9 +551,44 @@ export async function setJournalPublished(id: string, publish: boolean): Promise
     .set({
       status: publish ? "published" : "draft",
       publishedAt: publish ? post.publishedAt ?? new Date() : post.publishedAt,
+      publishAt: null, // publishing or reverting to draft clears any pending schedule
       updatedAt: new Date(),
     })
     .where(eq(schema.journalPosts.id, id));
+  revalidatePath("/admin/journal");
+  revalidatePath("/journal");
+  revalidatePath(`/journal/${post.slug}`);
+}
+
+/**
+ * Schedule a draft to go live at a given time (the release-cycle control). A past
+ * or now time publishes immediately; a future time queues it for the daily cron.
+ * Pass null to clear the schedule and return the post to a plain draft.
+ */
+export async function scheduleJournalPost(id: string, iso: string | null): Promise<void> {
+  await requireAdmin();
+  const post = await db.query.journalPosts.findFirst({
+    where: eq(schema.journalPosts.id, id),
+    columns: { slug: true, publishedAt: true },
+  });
+  if (!post) throw new Error("Post not found.");
+
+  if (!iso) {
+    await db.update(schema.journalPosts).set({ status: "draft", publishAt: null, updatedAt: new Date() }).where(eq(schema.journalPosts.id, id));
+  } else {
+    const when = new Date(iso);
+    if (Number.isNaN(when.getTime())) throw new Error("Invalid date.");
+    const now = new Date();
+    if (when <= now) {
+      await db.update(schema.journalPosts)
+        .set({ status: "published", publishedAt: post.publishedAt ?? now, publishAt: null, updatedAt: now })
+        .where(eq(schema.journalPosts.id, id));
+    } else {
+      await db.update(schema.journalPosts)
+        .set({ status: "scheduled", publishAt: when, updatedAt: now })
+        .where(eq(schema.journalPosts.id, id));
+    }
+  }
   revalidatePath("/admin/journal");
   revalidatePath("/journal");
   revalidatePath(`/journal/${post.slug}`);

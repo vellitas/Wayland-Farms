@@ -1,5 +1,6 @@
 {
   "crons": [
-    { "path": "/api/cron/briefing", "schedule": "0 13 * * 1" }
+    { "path": "/api/cron/briefing", "schedule": "0 13 * * 1" },
+    { "path": "/api/cron/publish-journal", "schedule": "0 14 * * *" }
   ]
 }

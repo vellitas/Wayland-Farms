@@ -119,12 +119,14 @@ async function generateOne(topic: string): Promise<string> {
 }
 
 async function main() {
-  console.log(`Generating ${TOPICS.length} draft posts...`);
+  // Topics can be passed as CLI args (one per arg); otherwise use the defaults.
+  const topics = process.argv.slice(2).length ? process.argv.slice(2) : TOPICS;
+  console.log(`Generating ${topics.length} draft posts...`);
   // Limited concurrency to be gentle on rate limits.
   const CONC = 2;
   const results: string[] = [];
-  for (let i = 0; i < TOPICS.length; i += CONC) {
-    const chunk = TOPICS.slice(i, i + CONC);
+  for (let i = 0; i < topics.length; i += CONC) {
+    const chunk = topics.slice(i, i + CONC);
     const res = await Promise.all(
       chunk.map((t) => generateOne(t).catch((e) => `FAILED: ${t.slice(0, 50)}... (${(e as Error).message})`)),
     );
@@ -134,7 +136,7 @@ async function main() {
     }
   }
   const ok = results.filter((r) => !r.startsWith("FAILED")).length;
-  console.log(`\nDone. ${ok}/${TOPICS.length} drafts created. Review and publish at /admin/journal.`);
+  console.log(`\nDone. ${ok}/${topics.length} drafts created. Review and publish at /admin/journal.`);
 }
 
 main().then(() => process.exit(0)).catch((e) => { console.error("FATAL:", e.message); process.exit(1); });

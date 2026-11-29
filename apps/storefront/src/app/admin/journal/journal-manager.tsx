@@ -6,6 +6,7 @@ import {
   generateJournalDraft,
   saveJournalPost,
   setJournalPublished,
+  scheduleJournalPost,
   deleteJournalPost,
   type JournalInput,
 } from "../actions";
@@ -20,6 +21,7 @@ export type AdminPost = {
   faqs: { q: string; a: string }[];
   readingMinutes: number;
   status: string;
+  publishAt: string | null;
   updatedAt: string;
 };
 
@@ -91,6 +93,20 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
       setBusy(p.id);
       try {
         await deleteJournalPost(p.id);
+        router.refresh();
+      } catch (e) {
+        setErr((e as Error).message);
+      } finally {
+        setBusy(null);
+      }
+    });
+
+  const schedule = (p: AdminPost, iso: string | null) =>
+    start(async () => {
+      setErr(null);
+      setBusy(p.id);
+      try {
+        await scheduleJournalPost(p.id, iso);
         router.refresh();
       } catch (e) {
         setErr((e as Error).message);
@@ -242,34 +258,97 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
         ) : (
           <ul className="divide-y divide-sand rounded-xl border border-sand bg-white">
             {initialPosts.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-forest">{p.title}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                        p.status === "published" ? "bg-moss/15 text-moss-600" : "bg-ochre/15 text-ink"
-                      }`}
-                    >
-                      {p.status === "published" ? "Published" : "Draft"}
-                    </span>
-                    <span className="rounded-full bg-sand px-2 py-0.5 text-xs text-stone">{p.category}</span>
-                  </div>
-                  <p className="mt-1 truncate text-sm text-stone">{p.dek}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-3 text-sm">
-                  <a href={`/journal/${p.slug}`} target="_blank" rel="noreferrer" className="text-moss hover:underline">View ↗</a>
-                  <button onClick={() => editExisting(p)} disabled={working} className="text-ink hover:text-moss disabled:opacity-50">Edit</button>
-                  <button onClick={() => publishToggle(p)} disabled={working} className="font-medium text-moss-600 hover:underline disabled:opacity-50">
-                    {busy === p.id ? "…" : p.status === "published" ? "Unpublish" : "Publish"}
-                  </button>
-                  <button onClick={() => remove(p)} disabled={working} className="text-clay hover:underline disabled:opacity-50">Delete</button>
-                </div>
-              </li>
+              <PostRow
+                key={p.id}
+                p={p}
+                working={working}
+                busy={busy === p.id}
+                onEdit={() => editExisting(p)}
+                onPublishToggle={() => publishToggle(p)}
+                onSchedule={(iso) => schedule(p, iso)}
+                onDelete={() => remove(p)}
+              />
             ))}
           </ul>
         )}
       </section>
     </div>
+  );
+}
+
+function fmt(iso: string) {
+  return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function PostRow({
+  p,
+  working,
+  busy,
+  onEdit,
+  onPublishToggle,
+  onSchedule,
+  onDelete,
+}: {
+  p: AdminPost;
+  working: boolean;
+  busy: boolean;
+  onEdit: () => void;
+  onPublishToggle: () => void;
+  onSchedule: (iso: string | null) => void;
+  onDelete: () => void;
+}) {
+  const [when, setWhen] = useState("");
+  const scheduled = p.status === "scheduled";
+  const published = p.status === "published";
+
+  return (
+    <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-forest">{p.title}</span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+              published ? "bg-moss/15 text-moss-600" : scheduled ? "bg-sage/20 text-forest" : "bg-ochre/15 text-ink"
+            }`}
+          >
+            {published ? "Published" : scheduled ? "Scheduled" : "Draft"}
+          </span>
+          <span className="rounded-full bg-sand px-2 py-0.5 text-xs text-stone">{p.category}</span>
+          {scheduled && p.publishAt && (
+            <span className="text-xs text-stone">goes live {fmt(p.publishAt)}</span>
+          )}
+        </div>
+        <p className="mt-1 truncate text-sm text-stone">{p.dek}</p>
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-3 text-sm">
+        {!published && (
+          <span className="flex items-center gap-1.5">
+            <input
+              type="datetime-local"
+              value={when}
+              onChange={(e) => setWhen(e.target.value)}
+              className="rounded-lg border border-sand px-2 py-1 text-xs outline-none focus:border-moss"
+            />
+            <button
+              onClick={() => when && onSchedule(new Date(when).toISOString())}
+              disabled={working || !when}
+              className="rounded-full border border-moss px-3 py-1 text-xs font-medium text-moss-600 transition hover:bg-moss hover:text-cream disabled:opacity-40"
+            >
+              Schedule
+            </button>
+          </span>
+        )}
+        {scheduled && (
+          <button onClick={() => onSchedule(null)} disabled={working} className="text-ink hover:text-moss disabled:opacity-50">Unschedule</button>
+        )}
+        <a href={`/journal/${p.slug}`} target="_blank" rel="noreferrer" className="text-moss hover:underline">View ↗</a>
+        <button onClick={onEdit} disabled={working} className="text-ink hover:text-moss disabled:opacity-50">Edit</button>
+        <button onClick={onPublishToggle} disabled={working} className="font-medium text-moss-600 hover:underline disabled:opacity-50">
+          {busy ? "…" : published ? "Unpublish" : "Publish now"}
+        </button>
+        <button onClick={onDelete} disabled={working} className="text-clay hover:underline disabled:opacity-50">Delete</button>
+      </div>
+    </li>
   );
 }

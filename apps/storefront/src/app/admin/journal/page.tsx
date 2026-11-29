@@ -15,6 +15,7 @@ export default async function AdminJournalPage() {
     faqs: r.faqs ?? [],
     readingMinutes: r.readingMinutes,
     status: r.status,
+    publishAt: r.publishAt ? r.publishAt.toISOString() : null,
     updatedAt: r.updatedAt.toISOString(),
   }));
 

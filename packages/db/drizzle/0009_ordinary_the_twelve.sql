@@ -1,0 +1,1 @@
+ALTER TABLE "journal_posts" ADD COLUMN "publish_at" timestamp with time zone;
