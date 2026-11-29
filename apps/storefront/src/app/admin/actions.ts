@@ -448,23 +448,33 @@ export async function applyPrice(productId: string, cents: number): Promise<void
   if (prod) revalidatePath(`/product/${prod.slug}`);
 }
 
-/** Apply many proposed prices at once (approve-to-apply). */
+/**
+ * Apply many proposed prices at once (approve-to-apply). Uses two bulk SQL
+ * updates so a full catalog-wide repricing (hundreds of items) applies in one
+ * fast round trip instead of thousands of sequential queries. Product pages are
+ * server-rendered on demand, so they pick up new prices without revalidation.
+ */
 export async function applyPriceBatch(items: { id: string; cents: number }[]): Promise<{ applied: number }> {
   await requireAdmin();
-  let applied = 0;
-  for (const it of items) {
-    if (!Number.isFinite(it.cents) || it.cents <= 0) continue;
-    const c = Math.round(it.cents);
-    await db.update(schema.products).set({ priceFromCents: c, updatedAt: new Date() }).where(eq(schema.products.id, it.id));
-    await db.update(schema.variants).set({ priceCents: c, updatedAt: new Date() }).where(eq(schema.variants.productId, it.id));
-    const prod = await db.query.products.findFirst({ where: eq(schema.products.id, it.id), columns: { slug: true } });
-    if (prod) revalidatePath(`/product/${prod.slug}`);
-    applied++;
-  }
+  const clean = items
+    .filter((it) => it.id && Number.isFinite(it.cents) && it.cents > 0)
+    .map((it) => ({ id: it.id, cents: Math.round(it.cents) }));
+  if (clean.length === 0) return { applied: 0 };
+
+  const tuples = clean.map((it) => sql`(${it.id}::uuid, ${it.cents}::int)`);
+  const values = sql.join(tuples, sql`, `);
+  await db.execute(sql`
+    update products as p set price_from_cents = c.cents, updated_at = now()
+    from (values ${values}) as c(id, cents) where p.id = c.id`);
+  await db.execute(sql`
+    update variants as v set price_cents = c.cents, updated_at = now()
+    from (values ${values}) as c(id, cents) where v.product_id = c.id`);
+
   revalidatePath("/admin/pricing");
   revalidatePath("/admin/margins");
   revalidatePath("/admin/products");
-  return { applied };
+  revalidatePath("/shop");
+  return { applied: clean.length };
 }
 
 // ---- Journal (blog) authoring --------------------------------------------

@@ -19,12 +19,8 @@ export default async function PricingPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Products reviewed" value={summary.reviewed.toString()} sub={`${summary.costed} with a known cost`} />
-        <Stat
-          label="Proposals"
-          value={summary.proposals.toString()}
-          sub={summary.proposals > summary.shown ? `showing the top ${summary.shown} below` : "price raises suggested"}
-        />
+        <Stat label="Price raises proposed" value={summary.proposals.toString()} sub={`of ${summary.reviewed} products reviewed`} />
+        <Stat label="Proven sellers" value={summary.provenSellers.toString()} sub="10+ all-time sales, listed first" />
         <Stat
           label="Monthly upside"
           value={formatPrice(summary.monthlyUpsideCents)}
@@ -34,9 +30,11 @@ export default async function PricingPage() {
       </div>
 
       <p className="text-xs text-stone">
-        Upside is estimated from your roughly two years of carried sales history where recent sales
-        are sparse, so treat it as a direction, not a promise. Proposals are capped at a 30% raise
-        per step. Load unit costs on <Link href="/admin/margins" className="text-moss hover:underline">Margins</Link> to
+        This is a catalog-wide repricing to your evidence-based targets: proven sellers to $6.49,
+        other selling packets to the $4.99 floor, with proven sellers first. Everything is selected
+        by default, untick any you want to skip, edit any price, then apply. Upside is estimated
+        from your roughly two years of carried sales history, so treat it as direction, not a
+        promise. Load unit costs on <Link href="/admin/margins" className="text-moss hover:underline">Margins</Link> to
         sharpen margin-based proposals.
       </p>
 

@@ -38,8 +38,6 @@ const SCHEMA = {
         properties: { q: { type: "string" }, a: { type: "string" } },
         required: ["q", "a"],
       },
-      minItems: 3,
-      maxItems: 6,
     },
     readingMinutes: { type: "integer" },
   },
