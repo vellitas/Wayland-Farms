@@ -369,6 +369,48 @@ export async function applySeo(productId: string, seoTitle: string, seoDescripti
   if (prod) revalidatePath(`/product/${prod.slug}`);
 }
 
+/** Draft SEO for many products at once (capped, limited concurrency). */
+export async function generateSeoBatch(ids: string[]): Promise<{ id: string; seoTitle: string; seoDescription: string }[]> {
+  await requireAdmin();
+  const capped = ids.slice(0, 60);
+  const products = await db.query.products.findMany({
+    where: inArray(schema.products.id, capped),
+    columns: { id: true, name: true, description: true },
+  });
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const out: { id: string; seoTitle: string; seoDescription: string }[] = [];
+  const CONC = 5;
+  for (let i = 0; i < capped.length; i += CONC) {
+    const chunk = capped.slice(i, i + CONC);
+    const res = await Promise.all(
+      chunk.map(async (id) => {
+        const p = byId.get(id);
+        if (!p) return null;
+        try {
+          const r = await generateSeoFor({ name: p.name, description: p.description ?? "" });
+          return { id, seoTitle: r.seoTitle, seoDescription: r.seoDescription };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const r of res) if (r) out.push(r);
+  }
+  return out;
+}
+
+export async function applySeoBatch(items: { id: string; seoTitle: string; seoDescription: string }[]): Promise<{ applied: number }> {
+  await requireAdmin();
+  for (const it of items) {
+    await db
+      .update(schema.products)
+      .set({ seoTitle: it.seoTitle.trim() || null, seoDescription: it.seoDescription.trim() || null, updatedAt: new Date() })
+      .where(eq(schema.products.id, it.id));
+  }
+  revalidatePath("/admin/seo");
+  return { applied: items.length };
+}
+
 export async function createDiscountAction(input: CreateDiscountInput) {
   await requireAdmin();
   await createDiscount(input);
