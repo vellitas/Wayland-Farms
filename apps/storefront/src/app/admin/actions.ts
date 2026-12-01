@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, and, asc, eq, inArray, isNull, schema, sql } from "@wayland/db";
 import { createClient, isAllowedAdmin } from "@/lib/supabase/server";
-import { buyLabel } from "@/lib/easypost";
+import { listServices, buyLabelForService, refundLabel, type ServiceRate } from "@/lib/easypost";
 import { toParcelOunces } from "@/lib/shipping";
 import { sendBackInStock, sendShippingNotification } from "@/lib/email";
 import { SITE_URL } from "@/lib/site";
@@ -111,13 +111,10 @@ export async function updateOrder(
   }
 }
 
-export async function buyOrderLabel(
-  orderId: string,
-): Promise<{ ok: boolean; error?: string; labelUrl?: string; tracking?: string }> {
-  await requireAdmin();
+/** Resolve an order's ship-to address and parcel weight for EasyPost. */
+async function orderShip(orderId: string) {
   const order = await db.query.orders.findFirst({ where: eq(schema.orders.id, orderId) });
-  if (!order) return { ok: false, error: "Order not found." };
-
+  if (!order) return null;
   const addr = order.shippingAddress;
   const w = await db.execute(sql`
     select coalesce(sum(it.quantity * coalesce(v.weight_grams, 2)), 0)::int grams
@@ -125,36 +122,81 @@ export async function buyOrderLabel(
     left join lateral (select weight_grams from variants v where v.product_id = it.product_id limit 1) v on true
     where it.order_id = ${orderId}`);
   const grams = Number((w as unknown as { grams: number }[])[0]?.grams ?? 0) || 56;
+  const to = {
+    name: order.shippingName ?? addr?.name, street1: addr?.street1, street2: addr?.street2,
+    city: addr?.city, state: addr?.state, zip: addr?.postalCode, phone: addr?.phone, email: order.email,
+  };
+  return { order, to, weightOz: toParcelOunces(grams) };
+}
 
-  const result = await buyLabel(
-    {
-      name: order.shippingName ?? addr?.name,
-      street1: addr?.street1,
-      street2: addr?.street2,
-      city: addr?.city,
-      state: addr?.state,
-      zip: addr?.postalCode,
-      phone: addr?.phone,
-      email: order.email,
-    },
-    toParcelOunces(grams),
-  );
+/** List buyable carrier services for an order (for the admin to choose from). */
+export async function getOrderRates(orderId: string): Promise<{ ok: boolean; error?: string; services?: ServiceRate[] }> {
+  await requireAdmin();
+  const s = await orderShip(orderId);
+  if (!s) return { ok: false, error: "Order not found." };
+  const res = await listServices(s.to, s.weightOz);
+  if ("error" in res) return { ok: false, error: res.error };
+  return { ok: true, services: res.services };
+}
+
+/** Buy a label for a specific service (the one the customer chose, or an upgrade). */
+export async function buyOrderLabel(
+  orderId: string,
+  service: string,
+): Promise<{ ok: boolean; error?: string; labelUrl?: string; tracking?: string }> {
+  await requireAdmin();
+  if (!service) return { ok: false, error: "Pick a service to buy." };
+  const s = await orderShip(orderId);
+  if (!s) return { ok: false, error: "Order not found." };
+  const result = await buyLabelForService(s.to, s.weightOz, service);
   if ("error" in result) return { ok: false, error: result.error };
-
-  await db
-    .update(schema.orders)
-    .set({
-      trackingNumber: result.trackingCode,
-      shippingLabelUrl: result.labelUrl,
-      shippingMethod: `${result.carrier} ${result.service}`,
-      fulfillmentStatus: "shipped",
-      updatedAt: new Date(),
-    })
-    .where(eq(schema.orders.id, orderId));
+  await db.update(schema.orders).set({
+    trackingNumber: result.trackingCode,
+    shippingLabelUrl: result.labelUrl,
+    shippingLabelService: `${result.carrier} ${result.service}`,
+    fulfillmentStatus: "shipped",
+    updatedAt: new Date(),
+  }).where(eq(schema.orders.id, orderId));
   revalidatePath(`/admin/orders/${orderId}`);
   revalidatePath("/admin/orders");
-  await emailShipped(orderId); // label bought → order is shipped
+  await emailShipped(orderId);
   return { ok: true, labelUrl: result.labelUrl, tracking: result.trackingCode };
+}
+
+/** Mark an order shipped with no carrier label (First-Class stamp, untracked). */
+export async function markShippedNoLabel(orderId: string): Promise<{ ok: boolean; error?: string }> {
+  await requireAdmin();
+  await db.update(schema.orders).set({
+    shippingLabelService: "First-Class Mail (stamp, no tracking)",
+    trackingNumber: null,
+    fulfillmentStatus: "shipped",
+    updatedAt: new Date(),
+  }).where(eq(schema.orders.id, orderId));
+  revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/admin/orders");
+  await emailShipped(orderId);
+  return { ok: true };
+}
+
+/** Refund/void a bought label and reset the order so it can ship correctly. */
+export async function refundOrderLabel(orderId: string): Promise<{ ok: boolean; error?: string; status?: string }> {
+  await requireAdmin();
+  const order = await db.query.orders.findFirst({
+    where: eq(schema.orders.id, orderId),
+    columns: { trackingNumber: true, shippingLabelService: true, staffNote: true },
+  });
+  if (!order?.trackingNumber) return { ok: false, error: "No label tracking number to refund." };
+  const carrier = /ups/i.test(order.shippingLabelService ?? "") ? "UPS" : "USPS";
+  const res = await refundLabel(order.trackingNumber, carrier);
+  if ("error" in res) return { ok: false, error: res.error };
+  const note = `${order.staffNote ? order.staffNote + "\n" : ""}Label refunded (${res.status}); tracking ${order.trackingNumber}.`;
+  await db.update(schema.orders).set({
+    trackingNumber: null, shippingLabelUrl: null, shippingLabelService: null,
+    fulfillmentStatus: "awaiting_processing", staffNote: note, updatedAt: new Date(),
+  }).where(eq(schema.orders.id, orderId));
+  revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/admin/orders");
+  return { ok: true, status: res.status };
 }
 
 function slugify(s: string): string {

@@ -89,8 +89,10 @@ async function fulfill(sessionId: string) {
 
   const stripe = getStripe();
   const session = await stripe.checkout.sessions.retrieve(sessionId, {
-    expand: ["line_items.data.price.product"],
+    expand: ["line_items.data.price.product", "shipping_cost.shipping_rate"],
   });
+  // What the customer actually chose at checkout (e.g. "First-Class Mail, no tracking").
+  const chosenShipping = (session.shipping_cost?.shipping_rate as Stripe.ShippingRate | null | undefined)?.display_name ?? null;
 
   const next = await db.execute(
     sql`select coalesce(max(order_number), 1000)::int + 1 as next from orders`,
@@ -157,6 +159,7 @@ async function fulfill(sessionId: string) {
         typeof session.payment_intent === "string" ? session.payment_intent : (session.payment_intent?.id ?? null),
       shippingName: ship?.name ?? null,
       shippingAddress,
+      shippingMethod: chosenShipping,
     })
     .returning({ id: schema.orders.id });
 

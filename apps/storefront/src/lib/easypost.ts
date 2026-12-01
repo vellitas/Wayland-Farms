@@ -87,54 +87,85 @@ export type LabelResult = {
 };
 
 /** Buy the cheapest tracked label for an order. Test key → free test label. */
-export async function buyLabel(
-  to: ToAddress,
-  weightOz: number,
-): Promise<LabelResult | { error: string }> {
+const authHeader = () => "Basic " + Buffer.from(`${KEY}:`).toString("base64");
+
+type RawRate = { id: string; carrier: string; service: string; rate: string; delivery_days: number | null };
+
+async function createShipment(to: ToAddress, weightOz: number): Promise<{ id: string; rates: RawRate[] } | { error: string }> {
   if (!KEY) return { error: "EasyPost is not configured." };
   const from = fromAddress();
   if (!from) return { error: "Ship-from address is not configured (SHIP_FROM_* in .env)." };
   if (!to.zip || !to.street1) return { error: "Order has no shipping address to ship to." };
-
-  const auth = "Basic " + Buffer.from(`${KEY}:`).toString("base64");
   try {
-    const createRes = await fetch("https://api.easypost.com/v2/shipments", {
+    const res = await fetch("https://api.easypost.com/v2/shipments", {
       method: "POST",
-      headers: { Authorization: auth, "Content-Type": "application/json" },
+      headers: { Authorization: authHeader(), "Content-Type": "application/json" },
       body: JSON.stringify({
-        shipment: {
-          to_address: { country: "US", ...to },
-          from_address: from,
-          parcel: { weight: Math.max(1, Math.round(weightOz)) },
-        },
+        shipment: { to_address: { country: "US", ...to }, from_address: from, parcel: { weight: Math.max(1, Math.round(weightOz)) } },
       }),
     });
-    const shipment = await createRes.json();
-    if (!createRes.ok) return { error: JSON.stringify(shipment).slice(0, 180) };
+    const shipment = await res.json();
+    if (!res.ok) return { error: JSON.stringify(shipment).slice(0, 180) };
+    return { id: shipment.id, rates: shipment.rates ?? [] };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
 
-    const rates = ((shipment.rates ?? []) as { id: string; carrier: string; service: string; rate: string }[])
-      .filter((r) => allowed(r.carrier, r.service))
-      .map((r) => ({ ...r, cents: Math.round(parseFloat(r.rate) * 100) }))
-      .filter((r) => r.cents > 0)
-      .sort((a, b) => a.cents - b.cents);
-    const chosen = rates[0];
-    if (!chosen) return { error: "No purchasable rate found for this order." };
+export type ServiceRate = { carrier: string; service: string; label: string; cents: number; minDays: number; maxDays: number };
 
-    const buyRes = await fetch(`https://api.easypost.com/v2/shipments/${shipment.id}/buy`, {
+/** List the buyable (allowed) carrier services for an order, cheapest-first, deduped by label. */
+export async function listServices(to: ToAddress, weightOz: number): Promise<{ services: ServiceRate[] } | { error: string }> {
+  const ship = await createShipment(to, weightOz);
+  if ("error" in ship) return { error: ship.error };
+  const mapped = ship.rates
+    .filter((r) => allowed(r.carrier, r.service))
+    .map((r) => ({ carrier: r.carrier.replace(/Default$/, ""), service: r.service, label: label(r.carrier, r.service), cents: Math.round(parseFloat(r.rate) * 100), minDays: r.delivery_days ?? 2, maxDays: (r.delivery_days ?? 5) + 2 }))
+    .filter((r) => r.cents > 0)
+    .sort((a, b) => a.cents - b.cents);
+  const seen = new Set<string>();
+  const services: ServiceRate[] = [];
+  for (const r of mapped) { if (seen.has(r.label)) continue; seen.add(r.label); services.push(r); }
+  return { services };
+}
+
+/** Buy a label for a SPECIFIC service (e.g. "GroundAdvantage"), not just the cheapest. */
+export async function buyLabelForService(to: ToAddress, weightOz: number, service: string): Promise<LabelResult | { error: string }> {
+  const ship = await createShipment(to, weightOz);
+  if ("error" in ship) return { error: ship.error };
+  const chosen = ship.rates
+    .filter((r) => allowed(r.carrier, r.service) && r.service === service)
+    .map((r) => ({ ...r, cents: Math.round(parseFloat(r.rate) * 100) }))
+    .filter((r) => r.cents > 0)
+    .sort((a, b) => a.cents - b.cents)[0];
+  if (!chosen) return { error: `No ${service} rate was available for this order.` };
+  try {
+    const res = await fetch(`https://api.easypost.com/v2/shipments/${ship.id}/buy`, {
       method: "POST",
-      headers: { Authorization: auth, "Content-Type": "application/json" },
+      headers: { Authorization: authHeader(), "Content-Type": "application/json" },
       body: JSON.stringify({ rate: { id: chosen.id } }),
     });
-    const bought = await buyRes.json();
-    if (!buyRes.ok) return { error: JSON.stringify(bought).slice(0, 180) };
+    const bought = await res.json();
+    if (!res.ok) return { error: JSON.stringify(bought).slice(0, 180) };
+    return { trackingCode: bought.tracking_code, labelUrl: bought.postage_label?.label_url, carrier: chosen.carrier.replace(/Default$/, ""), service: chosen.service, rateCents: chosen.cents };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
 
-    return {
-      trackingCode: bought.tracking_code,
-      labelUrl: bought.postage_label?.label_url,
-      carrier: chosen.carrier.replace(/Default$/, ""),
-      service: chosen.service,
-      rateCents: chosen.cents,
-    };
+/** Refund/void a bought label by tracking code (USPS refunds submit, then confirm). */
+export async function refundLabel(trackingCode: string, carrier = "USPS"): Promise<{ status: string } | { error: string }> {
+  if (!KEY) return { error: "EasyPost is not configured." };
+  try {
+    const res = await fetch("https://api.easypost.com/v2/refunds", {
+      method: "POST",
+      headers: { Authorization: authHeader(), "Content-Type": "application/json" },
+      body: JSON.stringify({ refund: { carrier, tracking_codes: trackingCode } }),
+    });
+    const body = await res.json();
+    if (!res.ok) return { error: JSON.stringify(body).slice(0, 180) };
+    const r = Array.isArray(body) ? body[0] : body;
+    return { status: r?.status ?? "submitted" };
   } catch (e) {
     return { error: (e as Error).message };
   }

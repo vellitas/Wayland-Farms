@@ -82,6 +82,9 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             orderId={order.id}
             labelUrl={order.shippingLabelUrl}
             tracking={order.trackingNumber}
+            labelService={order.shippingLabelService}
+            customerMethod={order.shippingMethod}
+            paidCents={order.shippingCents}
           />
           <FulfillmentForm
             orderId={order.id}
