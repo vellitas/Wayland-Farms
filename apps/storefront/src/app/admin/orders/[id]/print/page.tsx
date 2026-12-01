@@ -70,11 +70,19 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
         {/* Order number */}
         <p className="font-semibold">Order {orderDisplay(order)}</p>
 
-        {/* Items */}
+        {/* Items. The <thead> repeats on every printed page so continuation pages
+            stay labeled; rows never split across a page break. */}
         <table className="mt-4 w-full text-sm">
+          <thead className="border-b border-ink/20 text-xs uppercase tracking-wide text-stone">
+            <tr>
+              <th className="py-1.5 text-left font-medium">Order {orderDisplay(order)}</th>
+              <th className="py-1.5 text-right font-medium">Qty</th>
+              <th className="py-1.5 pl-6 text-right font-medium">Amount</th>
+            </tr>
+          </thead>
           <tbody>
             {order.items.map((it) => (
-              <tr key={it.id} className="border-b border-sand/70">
+              <tr key={it.id} className="break-inside-avoid border-b border-sand/70">
                 <td className="py-2.5">
                   <p className="font-semibold">{it.name}</p>
                   <p className="text-xs text-stone">SKU : {it.sku}</p>
@@ -86,8 +94,8 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
           </tbody>
         </table>
 
-        {/* Totals */}
-        <table className="mt-4 w-full text-sm">
+        {/* Totals, kept together so they never split across pages. */}
+        <table className="mt-4 w-full break-inside-avoid text-sm">
           <tbody>
             <TotalRow label="Items" value={formatPrice(order.subtotalCents)} />
             {order.discountCents > 0 && <TotalRow label="Discount" value={`−${formatPrice(order.discountCents)}`} />}
@@ -97,8 +105,7 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
           </tbody>
         </table>
 
-        <p className="mt-10 text-center text-sm text-stone">Thank you for your order!</p>
-        <p className="mt-1 text-center font-mono text-xs tracking-widest text-ink">{orderDisplay(order)}</p>
+        <p className="mt-10 break-inside-avoid text-center text-sm text-stone">Thank you for your order!</p>
       </div>
     </div>
   );
