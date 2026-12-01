@@ -11,3 +11,10 @@ export const SITE_TAGLINE = "Rare, heirloom & organic seeds";
 export const SITE_EMAIL = "support@waylandfarms.com";
 export const SITE_ADDRESS = "2624 Deer Run Trl, Loxahatchee, FL 33470";
 export const POLICY_UPDATED = "November 2026";
+
+// Packing-slip / legal business identity.
+export const BUSINESS_NAME = "Wayland Chiles LLC";
+export const BUSINESS_BRAND = "Wayland Chiles";
+export const BUSINESS_PHONE = "+1 508-388-2911";
+export const SUPPORT_EMAIL = "seeds@waylandfarms.com";
+export const BUSINESS_ADDRESS_LINES = ["Wayland Chiles LLC", "2624 Deer Run Trl", "Loxahatchee, Florida 33470", "United States"];

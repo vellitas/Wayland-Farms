@@ -2,6 +2,7 @@ import type Stripe from "stripe";
 import { db, and, eq, isNull, schema, sql } from "@wayland/db";
 import { getStripe } from "@/lib/stripe";
 import { sendOrderConfirmation, sendCartRecovery } from "@/lib/email";
+import { displayStamp, makeDisplayNumber } from "@/lib/order-number";
 
 export const runtime = "nodejs";
 
@@ -96,6 +97,15 @@ async function fulfill(sessionId: string) {
   );
   const orderNumber = Number((next as unknown as { next: number }[])[0]?.next ?? 1001);
 
+  // Friendly display number: WF-YYMMDD-NN, NN = this day's order count (US Eastern).
+  const createdAt = new Date();
+  const stamp = displayStamp(createdAt);
+  const seqRow = await db.execute(
+    sql`select count(*)::int n from orders where to_char(created_at at time zone 'America/New_York','YYMMDD') = ${stamp}`,
+  );
+  const dailySeq = Number((seqRow as unknown as { n: number }[])[0]?.n ?? 0) + 1;
+  const displayNumber = makeDisplayNumber(createdAt, dailySeq);
+
   const email = session.customer_details?.email ?? "unknown@example.com";
 
   // Upsert customer by email.
@@ -131,6 +141,7 @@ async function fulfill(sessionId: string) {
     .insert(schema.orders)
     .values({
       orderNumber,
+      displayNumber,
       customerId: customer?.id,
       email,
       paymentStatus: "paid",
@@ -185,7 +196,7 @@ async function fulfill(sessionId: string) {
 
   // Branded order confirmation (no-op if email isn't configured).
   await sendOrderConfirmation({
-    orderNumber,
+    orderNumber: displayNumber,
     email,
     items: emailItems,
     subtotalCents: session.amount_subtotal ?? 0,

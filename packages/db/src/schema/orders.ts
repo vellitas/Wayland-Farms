@@ -8,8 +8,11 @@ import { variants } from "./variants";
 export const orders = pgTable("orders", {
   id: uuid("id").defaultRandom().primaryKey(),
   ecwidId: integer("ecwid_id").unique(),
-  // Human-facing sequential number (distinct from the uuid). Allocated at creation.
+  // Internal sequential number (distinct from the uuid). Allocated at creation.
   orderNumber: integer("order_number").notNull().unique(),
+  // Human-facing order number, e.g. "WF-261201-03" (WF + date + that day's count).
+  // This is what shows on the packing slip, admin, and emails.
+  displayNumber: text("display_number"),
 
   customerId: uuid("customer_id").references(() => customers.id),
   email: text("email").notNull(), // captured even for guest checkout

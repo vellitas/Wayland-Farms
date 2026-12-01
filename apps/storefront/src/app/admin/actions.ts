@@ -16,6 +16,7 @@ import { generateEnrichment, type Enrichment } from "@/lib/enrich";
 import { generateJournalPost, type GeneratedPost } from "@/lib/journal-ai";
 import { parsePack } from "@/lib/sourcing-math";
 import { extractOfferings } from "@/lib/sourcing-import";
+import { orderDisplay } from "@/lib/order-number";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -33,7 +34,7 @@ async function emailShipped(orderId: string) {
   });
   if (!o) return;
   await sendShippingNotification({
-    orderNumber: o.orderNumber,
+    orderNumber: orderDisplay(o),
     email: o.email,
     items: o.items.map((i) => ({ name: i.name, quantity: i.quantity, unitPriceCents: i.unitPriceCents })),
     subtotalCents: o.subtotalCents,

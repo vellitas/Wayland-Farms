@@ -9,7 +9,7 @@ const KEY = process.env.RESEND_API_KEY;
 const FROM = process.env.EMAIL_FROM || `${SITE_NAME} <orders@waylandfarms.com>`;
 
 export type EmailOrder = {
-  orderNumber: number;
+  orderNumber: string; // display number, e.g. "WF-261201-03"
   email: string;
   items: { name: string; quantity: number; unitPriceCents: number }[];
   subtotalCents: number;
@@ -94,10 +94,10 @@ function escapeHtml(s: string) {
 export async function sendOrderConfirmation(o: EmailOrder) {
   const html = layout(
     `Thank you for your order!`,
-    `We've received order <strong>#${o.orderNumber}</strong> and we're getting it ready. You'll get another email with tracking once it ships.`,
+    `We've received order <strong>${o.orderNumber}</strong> and we're getting it ready. You'll get another email with tracking once it ships.`,
     itemsTable(o),
   );
-  await send(o.email, `Your Wayland Farms order #${o.orderNumber}`, html);
+  await send(o.email, `Your Wayland Farms order ${o.orderNumber}`, html);
 }
 
 export async function sendWeeklyBriefing(args: {
@@ -157,8 +157,8 @@ export async function sendShippingNotification(o: EmailOrder) {
     : "";
   const html = layout(
     `Your order is on its way 🌱`,
-    `Order <strong>#${o.orderNumber}</strong> has shipped${o.shippingName ? ` to ${escapeHtml(o.shippingName)}` : ""}.`,
+    `Order <strong>${o.orderNumber}</strong> has shipped${o.shippingName ? ` to ${escapeHtml(o.shippingName)}` : ""}.`,
     tracking + itemsTable(o),
   );
-  await send(o.email, `Your Wayland Farms order #${o.orderNumber} has shipped`, html);
+  await send(o.email, `Your Wayland Farms order ${o.orderNumber} has shipped`, html);
 }

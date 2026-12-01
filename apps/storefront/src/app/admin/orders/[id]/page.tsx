@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, eq, schema } from "@wayland/db";
 import { formatPrice } from "@/lib/format";
+import { orderDisplay } from "@/lib/order-number";
 import { FulfillmentForm } from "./fulfillment-form";
 import { LabelPanel } from "./label-panel";
 import { DeleteOrder } from "./delete-order";
@@ -23,10 +24,15 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       <Link href="/admin/orders" className="text-sm text-stone hover:text-moss">← All orders</Link>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-3xl font-semibold text-forest">Order #{order.orderNumber}</h1>
-        <span className="text-sm text-stone">
-          {order.createdAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}
-        </span>
+        <h1 className="font-display text-3xl font-semibold text-forest">Order {orderDisplay(order)}</h1>
+        <div className="flex items-center gap-4">
+          <span className="text-sm text-stone">
+            {order.createdAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}
+          </span>
+          <Link href={`/admin/orders/${order.id}/print`} className="rounded-full border border-moss px-4 py-1.5 text-sm font-medium text-moss-600 transition hover:bg-moss hover:text-cream">
+            Print packing slip
+          </Link>
+        </div>
       </div>
 
       <div className="mt-6 grid gap-6 md:grid-cols-[1.4fr_1fr]">

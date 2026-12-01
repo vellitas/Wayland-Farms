@@ -18,7 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <div className="min-h-screen bg-cream">
-      <header className="border-b border-sand bg-white">
+      <header className="border-b border-sand bg-white print:hidden">
         <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 py-3">
           <Link href="/admin" className="font-display text-lg font-semibold text-forest">
             Wayland Admin

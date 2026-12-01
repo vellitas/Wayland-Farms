@@ -95,7 +95,7 @@ export type Dashboard = {
   spark: { label: string; rev: number }[];
   needsFulfillment: {
     count: number;
-    orders: { id: string; orderNumber: number; email: string; totalCents: number; fulfillmentStatus: string; createdAt: Date }[];
+    orders: { id: string; orderNumber: number; displayNumber: string | null; email: string; totalCents: number; fulfillmentStatus: string; createdAt: Date }[];
   };
   stock: { oos: number; low: number; items: { id: string; name: string; slug: string; sku: string; stock: number; waiting: number; supplierUrl: string | null }[] };
   topSellers: { id: string; name: string; slug: string; units: number; revCents: number }[];
@@ -130,7 +130,7 @@ export async function getDashboard(): Promise<Dashboard> {
       ) t on t.et_date = d::date
       group by d order by d`),
     db.execute(sql`
-      select id, order_number, email, total_cents, fulfillment_status, created_at
+      select id, order_number, display_number, email, total_cents, fulfillment_status, created_at
       from orders where fulfillment_status in ('awaiting_processing','processing')
       order by created_at asc limit 8`),
     db.execute(sql`select count(*)::int n from orders where fulfillment_status in ('awaiting_processing','processing')`),
@@ -166,8 +166,8 @@ export async function getDashboard(): Promise<Dashboard> {
     spark: (sparkRows as unknown as { label: string; rev: number }[]),
     needsFulfillment: {
       count: Number(nf),
-      orders: (nfOrders as unknown as { id: string; order_number: number; email: string; total_cents: number; fulfillment_status: string; created_at: string }[]).map((o) => ({
-        id: o.id, orderNumber: o.order_number, email: o.email,
+      orders: (nfOrders as unknown as { id: string; order_number: number; display_number: string | null; email: string; total_cents: number; fulfillment_status: string; created_at: string }[]).map((o) => ({
+        id: o.id, orderNumber: o.order_number, displayNumber: o.display_number, email: o.email,
         totalCents: o.total_cents, fulfillmentStatus: o.fulfillment_status, createdAt: new Date(o.created_at),
       })),
     },

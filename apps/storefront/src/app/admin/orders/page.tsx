@@ -2,6 +2,7 @@ import Link from "next/link";
 import { db, desc, eq, inArray, schema, sql } from "@wayland/db";
 import { formatPrice } from "@/lib/format";
 import { fulfillmentLabel, OPEN_FULFILLMENT, paymentLabel } from "@/lib/order-status";
+import { orderDisplay } from "@/lib/order-number";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ export default async function AdminOrdersPage({
       columns: {
         id: true,
         orderNumber: true,
+        displayNumber: true,
         email: true,
         paymentStatus: true,
         fulfillmentStatus: true,
@@ -90,7 +92,7 @@ export default async function AdminOrdersPage({
               <tr key={o.id} className="border-b border-sand/60 last:border-0 hover:bg-cream/50">
                 <td className="px-4 py-2">
                   <Link href={`/admin/orders/${o.id}`} className="font-medium text-forest hover:text-moss">
-                    #{o.orderNumber}
+                    {orderDisplay(o)}
                   </Link>
                 </td>
                 <td className="px-2 py-2 text-stone">

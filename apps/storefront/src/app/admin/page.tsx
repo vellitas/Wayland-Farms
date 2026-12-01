@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getDashboard, getActionQueue } from "@/lib/admin";
 import { formatPrice } from "@/lib/format";
 import { fulfillmentLabel } from "@/lib/order-status";
+import { orderDisplay } from "@/lib/order-number";
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +88,7 @@ export default async function AdminDashboard() {
                 <li key={o.id}>
                   <Link href={`/admin/orders/${o.id}`} className="flex items-center justify-between gap-3 py-2.5 text-sm hover:text-moss">
                     <div className="min-w-0">
-                      <span className="font-medium text-forest">#{o.orderNumber}</span>{" "}
+                      <span className="font-medium text-forest">{orderDisplay(o)}</span>{" "}
                       <span className="truncate text-stone">{o.email}</span>
                     </div>
                     <div className="shrink-0 text-right">

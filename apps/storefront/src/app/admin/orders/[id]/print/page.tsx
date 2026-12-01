@@ -1,0 +1,115 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { db, eq, schema } from "@wayland/db";
+import { formatPrice } from "@/lib/format";
+import { orderDisplay } from "@/lib/order-number";
+import { BUSINESS_BRAND, BUSINESS_ADDRESS_LINES, BUSINESS_PHONE, SUPPORT_EMAIL, SITE_URL } from "@/lib/site";
+import { PrintButton } from "./print-button";
+
+export const dynamic = "force-dynamic";
+
+export default async function PackingSlipPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const order = await db.query.orders.findFirst({ where: eq(schema.orders.id, id), with: { items: true } });
+  if (!order) notFound();
+  const addr = order.shippingAddress;
+  const when = order.createdAt.toLocaleString("en-US", {
+    timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+
+  return (
+    <div className="mx-auto max-w-[760px]">
+      {/* Controls (hidden when printing) */}
+      <div className="mb-6 flex items-center justify-between print:hidden">
+        <Link href={`/admin/orders/${order.id}`} className="text-sm text-stone hover:text-moss">← Back to order</Link>
+        <PrintButton />
+      </div>
+
+      {/* The slip */}
+      <div className="rounded-lg border border-sand bg-white p-10 text-ink print:border-0 print:p-0">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-8">
+          <div>
+            <p className="font-display text-xl font-semibold">{BUSINESS_BRAND}</p>
+            <a href={SITE_URL} className="text-sm text-stone">waylandfarms.com/</a>
+            <div className="mt-3 text-sm text-stone">
+              {BUSINESS_ADDRESS_LINES.map((l) => <div key={l}>{l}</div>)}
+            </div>
+          </div>
+          <div className="text-sm">
+            <p className="font-semibold">Customer service</p>
+            <p className="text-stone">{BUSINESS_PHONE}</p>
+            <p className="text-stone">{SUPPORT_EMAIL}</p>
+          </div>
+        </div>
+
+        <hr className="my-5 border-t border-ink/20" />
+
+        {/* Date + ship-to + method */}
+        <p className="text-sm font-semibold">{when}</p>
+        <div className="mt-3 flex items-start justify-between gap-8">
+          <div className="text-sm text-stone">
+            {order.shippingName && <p className="font-medium text-ink">{order.shippingName}</p>}
+            {addr && (
+              <>
+                <p>{[addr.street1, addr.street2].filter(Boolean).join(", ")}</p>
+                <p>{[addr.city, addr.state, addr.postalCode].filter(Boolean).join(", ")}</p>
+                {addr.country && <p>{addr.country}</p>}
+              </>
+            )}
+            <p className="mt-1">{order.email}</p>
+          </div>
+          <div className="text-right text-sm text-stone">
+            {order.shippingMethod && <p>Shipped via {order.shippingMethod}</p>}
+            <p className="mt-1">Payment method Credit or debit card</p>
+          </div>
+        </div>
+
+        <hr className="my-5 border-t border-ink/20" />
+
+        {/* Order number */}
+        <p className="font-semibold">Order {orderDisplay(order)}</p>
+
+        {/* Items */}
+        <table className="mt-4 w-full text-sm">
+          <tbody>
+            {order.items.map((it) => (
+              <tr key={it.id} className="border-b border-sand/70">
+                <td className="py-2.5">
+                  <p className="font-semibold">{it.name}</p>
+                  <p className="text-xs text-stone">SKU : {it.sku}</p>
+                </td>
+                <td className="py-2.5 text-right align-top text-stone">{it.quantity}</td>
+                <td className="py-2.5 pl-6 text-right align-top font-semibold">{formatPrice(it.unitPriceCents * it.quantity)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {/* Totals */}
+        <table className="mt-4 w-full text-sm">
+          <tbody>
+            <TotalRow label="Items" value={formatPrice(order.subtotalCents)} />
+            {order.discountCents > 0 && <TotalRow label="Discount" value={`−${formatPrice(order.discountCents)}`} />}
+            {order.shippingCents > 0 && <TotalRow label="Shipping" value={formatPrice(order.shippingCents)} />}
+            {order.taxCents > 0 && <TotalRow label="Tax" value={formatPrice(order.taxCents)} />}
+            <TotalRow label="Total" value={formatPrice(order.totalCents)} bold />
+          </tbody>
+        </table>
+
+        <p className="mt-10 text-center text-sm text-stone">Thank you for your order!</p>
+        <p className="mt-1 text-center font-mono text-xs tracking-widest text-ink">{orderDisplay(order)}</p>
+      </div>
+    </div>
+  );
+}
+
+function TotalRow({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+  return (
+    <tr>
+      <td></td>
+      <td className={`py-1 pr-6 text-right ${bold ? "font-semibold text-ink" : "text-stone"}`}>{label}</td>
+      <td className={`py-1 text-right ${bold ? "font-semibold text-ink" : ""}`}>{value}</td>
+    </tr>
+  );
+}
