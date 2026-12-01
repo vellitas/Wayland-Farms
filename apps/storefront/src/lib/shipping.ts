@@ -20,7 +20,7 @@ export type ShippingTier = {
 const FIRST_CLASS: ShippingTier = {
   id: "first_class",
   label: "First-Class Mail, no tracking",
-  amountCents: 200,
+  amountCents: 249,
   minDays: 3,
   maxDays: 8,
 };
