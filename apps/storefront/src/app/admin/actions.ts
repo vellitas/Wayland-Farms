@@ -14,6 +14,7 @@ import { createDiscount, setDiscountActive, type CreateDiscountInput } from "@/l
 import { generateSeoFor } from "@/lib/seo";
 import { generateEnrichment, type Enrichment } from "@/lib/enrich";
 import { generateJournalPost, type GeneratedPost } from "@/lib/journal-ai";
+import { parsePack } from "@/lib/sourcing-math";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -604,6 +605,78 @@ export async function deleteJournalPost(id: string): Promise<void> {
   revalidatePath("/admin/journal");
   revalidatePath("/journal");
   if (post) revalidatePath(`/journal/${post.slug}`);
+}
+
+// ---- Sourcing: vendor offerings -------------------------------------------
+
+export type OfferingInput = {
+  vendorId: string;
+  variety: string;
+  crop: string;
+  url: string;
+  packLabel: string;
+  seedCount: string; // optional explicit count
+  weightGrams: string; // optional explicit weight
+  seedsPerGram: string; // optional override
+  price: string; // dollars
+  untreated: boolean;
+  organic: boolean;
+  inStock: boolean;
+};
+
+function offeringValues(data: OfferingInput) {
+  if (!data.vendorId) throw new Error("Pick a vendor.");
+  if (!data.variety.trim()) throw new Error("Enter the variety.");
+  const priceCents = Math.round((parseFloat(data.price) || 0) * 100);
+  if (priceCents <= 0) throw new Error("Enter a price.");
+
+  let seedCount = data.seedCount.trim() ? parseInt(data.seedCount, 10) : null;
+  let weightGrams = data.weightGrams.trim() ? parseFloat(data.weightGrams) : null;
+  // If neither count nor weight was entered, try to read them from the pack label.
+  if (!seedCount && !weightGrams && data.packLabel.trim()) {
+    const parsed = parsePack(data.packLabel);
+    if (parsed.seedCount) seedCount = parsed.seedCount;
+    if (parsed.weightGrams) weightGrams = parsed.weightGrams;
+  }
+  return {
+    vendorId: data.vendorId,
+    variety: data.variety.trim(),
+    crop: data.crop.trim() || null,
+    url: data.url.trim() || null,
+    packLabel: data.packLabel.trim() || null,
+    seedCount: seedCount && seedCount > 0 ? seedCount : null,
+    weightGrams: weightGrams && weightGrams > 0 ? weightGrams : null,
+    seedsPerGram: data.seedsPerGram.trim() ? parseFloat(data.seedsPerGram) : null,
+    priceCents,
+    untreated: data.untreated,
+    organic: data.organic,
+    inStock: data.inStock,
+    lastCheckedAt: new Date(),
+  };
+}
+
+export async function addVendorOffering(data: OfferingInput): Promise<void> {
+  await requireAdmin();
+  await db.insert(schema.vendorOfferings).values(offeringValues(data));
+  revalidatePath("/admin/sourcing");
+}
+
+export async function updateVendorOffering(id: string, data: OfferingInput): Promise<void> {
+  await requireAdmin();
+  await db.update(schema.vendorOfferings).set({ ...offeringValues(data), updatedAt: new Date() }).where(eq(schema.vendorOfferings.id, id));
+  revalidatePath("/admin/sourcing");
+}
+
+export async function setOfferingStock(id: string, inStock: boolean): Promise<void> {
+  await requireAdmin();
+  await db.update(schema.vendorOfferings).set({ inStock, lastCheckedAt: new Date(), updatedAt: new Date() }).where(eq(schema.vendorOfferings.id, id));
+  revalidatePath("/admin/sourcing");
+}
+
+export async function deleteVendorOffering(id: string): Promise<void> {
+  await requireAdmin();
+  await db.delete(schema.vendorOfferings).where(eq(schema.vendorOfferings.id, id));
+  revalidatePath("/admin/sourcing");
 }
 
 export async function createDiscountAction(input: CreateDiscountInput) {

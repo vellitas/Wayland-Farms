@@ -1,0 +1,77 @@
+/**
+ * Pure sourcing math (no database import) so it can run on both server and
+ * client. Normalizes however a vendor sells seed to a seed count and a cost per
+ * 1,000 seeds, the one unit that makes offerings comparable.
+ */
+
+export const OZ_TO_GRAMS = 28.35;
+
+// Rough seeds-per-gram by crop. Estimates; override per offering when a vendor
+// page gives an exact count (e.g. Adaptive Seeds often does).
+export const CROP_SEEDS_PER_GRAM: Record<string, number> = {
+  pepper: 130,
+  tomato: 300,
+  tomatillo: 600,
+  eggplant: 250,
+  cucumber: 35,
+  melon: 30,
+  squash: 7,
+  pumpkin: 5,
+  bean: 3,
+  pea: 3,
+  corn: 4,
+  lettuce: 800,
+  basil: 600,
+  herb: 500,
+  flower: 300,
+};
+export const DEFAULT_SEEDS_PER_GRAM = 150;
+export const PACKET_MAX_SEEDS = 500; // at or below this we flag "packet, not bulk"
+
+export function seedsPerGramFor(crop?: string | null, override?: number | null): number {
+  if (override && override > 0) return override;
+  const key = (crop ?? "").trim().toLowerCase();
+  return CROP_SEEDS_PER_GRAM[key] ?? DEFAULT_SEEDS_PER_GRAM;
+}
+
+/** Parse a pack label like "1/2 oz", "5 g", or "100 seeds" into grams or a count. */
+export function parsePack(label: string): { weightGrams?: number; seedCount?: number } {
+  const s = label.trim().toLowerCase();
+  const numMatch = s.match(/(\d+\s*\/\s*\d+|\d*\.?\d+)/);
+  if (!numMatch || !numMatch[1]) return {};
+  const raw = numMatch[1].replace(/\s+/g, "");
+  let value: number;
+  if (raw.includes("/")) {
+    const parts = raw.split("/").map(Number);
+    const a = parts[0];
+    const b = parts[1];
+    value = a != null && b ? a / b : NaN;
+  } else {
+    value = parseFloat(raw);
+  }
+  if (!Number.isFinite(value)) return {};
+  if (/(oz|ounce)/.test(s)) return { weightGrams: value * OZ_TO_GRAMS };
+  if (/(kg|kilogram)/.test(s)) return { weightGrams: value * 1000 };
+  if (/\bg\b|gram/.test(s)) return { weightGrams: value };
+  if (/(seed|ct|count|pk|pack|pellet)/.test(s)) return { seedCount: Math.round(value) };
+  return {}; // unknown unit: let the user enter count or weight directly
+}
+
+/** Normalize an offering to a seed count. */
+export function normalizeSeedCount(input: {
+  seedCount?: number | null;
+  weightGrams?: number | null;
+  seedsPerGram?: number | null;
+  crop?: string | null;
+}): number | null {
+  if (input.seedCount && input.seedCount > 0) return input.seedCount;
+  if (input.weightGrams && input.weightGrams > 0) {
+    return Math.round(input.weightGrams * seedsPerGramFor(input.crop, input.seedsPerGram));
+  }
+  return null;
+}
+
+export function costPer1000Cents(priceCents: number, seedCount: number | null): number | null {
+  if (!seedCount || seedCount <= 0) return null;
+  return Math.round((priceCents * 1000) / seedCount);
+}

@@ -1,0 +1,72 @@
+import { db, schema, sql, asc } from "@wayland/db";
+import { normalizeSeedCount, costPer1000Cents, PACKET_MAX_SEEDS } from "./sourcing-math";
+
+/**
+ * Sourcing data access. The comparison math lives in sourcing-math.ts (no db
+ * import) so it runs on the client too; this module queries vendors and
+ * offerings and attaches the normalized cost per 1,000 seeds.
+ */
+
+export type OfferingRow = {
+  id: string;
+  vendorId: string;
+  vendorName: string;
+  preferenceRank: number;
+  productId: string | null;
+  productName: string | null;
+  variety: string;
+  crop: string | null;
+  url: string | null;
+  packLabel: string | null;
+  seedCount: number | null;
+  priceCents: number;
+  costPer1000Cents: number | null;
+  untreated: boolean;
+  organic: boolean;
+  inStock: boolean;
+  isPacket: boolean;
+};
+
+export async function getVendors() {
+  return db.select().from(schema.vendors).orderBy(asc(schema.vendors.preferenceRank), asc(schema.vendors.name));
+}
+
+export async function getOfferings(): Promise<OfferingRow[]> {
+  const rows = (await db.execute(sql`
+    select o.id, o.vendor_id, ven.name vendor_name, ven.preference_rank,
+      o.product_id, p.name product_name, o.variety, o.crop, o.url, o.pack_label,
+      o.seed_count, o.weight_grams, o.seeds_per_gram, o.price_cents,
+      o.untreated, o.organic, o.in_stock
+    from vendor_offerings o
+    join vendors ven on ven.id = o.vendor_id
+    left join products p on p.id = o.product_id
+    order by lower(o.variety), o.price_cents`)) as unknown as {
+    id: string; vendor_id: string; vendor_name: string; preference_rank: number;
+    product_id: string | null; product_name: string | null; variety: string; crop: string | null;
+    url: string | null; pack_label: string | null; seed_count: number | null; weight_grams: number | null;
+    seeds_per_gram: number | null; price_cents: number; untreated: boolean; organic: boolean; in_stock: boolean;
+  }[];
+
+  return rows.map((r) => {
+    const seedCount = normalizeSeedCount({ seedCount: r.seed_count, weightGrams: r.weight_grams, seedsPerGram: r.seeds_per_gram, crop: r.crop });
+    return {
+      id: r.id,
+      vendorId: r.vendor_id,
+      vendorName: r.vendor_name,
+      preferenceRank: r.preference_rank,
+      productId: r.product_id,
+      productName: r.product_name,
+      variety: r.variety,
+      crop: r.crop,
+      url: r.url,
+      packLabel: r.pack_label,
+      seedCount,
+      priceCents: r.price_cents,
+      costPer1000Cents: costPer1000Cents(r.price_cents, seedCount),
+      untreated: r.untreated,
+      organic: r.organic,
+      inStock: r.in_stock,
+      isPacket: seedCount != null && seedCount <= PACKET_MAX_SEEDS,
+    };
+  });
+}
