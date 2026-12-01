@@ -80,42 +80,46 @@ export function LabelPanel({
         </div>
       ) : (
         <div className="mt-3 space-y-3">
-          {untracked && (
-            <div>
-              <button onClick={() => run("stamp", () => markShippedNoLabel(orderId))} disabled={working} className="rounded-full bg-moss px-5 py-2 font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50">
-                {busy === "stamp" ? "Marking…" : "Mark shipped: First-Class stamp (no tracking)"}
-              </button>
-              <p className="mt-2 text-xs text-stone">This is what the customer paid for. Apply postage by stamp; no carrier label is purchased.</p>
-            </div>
-          )}
-
-          <div className={untracked ? "border-t border-sand pt-3" : ""}>
+          <div>
             <p className="text-sm text-stone">
-              {untracked ? "Prefer to add tracking? Buy a label (an upgrade over what they paid for):" : "Buy the tracked label the customer paid for, or choose another service:"}
+              {untracked
+                ? "Buy the First-Class Mail label (printable 4x6, matches what the customer paid), or a tracked upgrade:"
+                : "Buy the tracked label the customer paid for, or choose another service:"}
             </p>
             {rates === null ? (
-              <button onClick={loadRates} disabled={working} className="mt-2 rounded-full border border-moss px-5 py-2 text-sm font-medium text-moss-600 transition hover:bg-moss hover:text-cream disabled:opacity-50">
+              <button onClick={loadRates} disabled={working} className="mt-2 rounded-full bg-moss px-5 py-2 text-sm font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50">
                 {busy === "rates" ? "Loading…" : "Load label options"}
               </button>
             ) : rates.length === 0 ? (
               <p className="mt-2 text-sm text-stone">No carrier rates were returned for this order.</p>
             ) : (
               <ul className="mt-2 space-y-2">
-                {rates.map((r, i) => (
-                  <li key={r.service} className="flex items-center justify-between gap-3 rounded-lg border border-sand px-3 py-2 text-sm">
-                    <span>
-                      <span className="font-medium text-ink">{r.label}</span>
-                      <span className="text-stone"> · {formatPrice(r.cents)} · {r.minDays}-{r.maxDays} days</span>
-                      {i === 0 && <span className="ml-2 rounded-full bg-moss/15 px-2 py-0.5 text-xs text-moss-600">cheapest</span>}
-                    </span>
-                    <button onClick={() => run(r.service, () => buyOrderLabel(orderId, r.service))} disabled={working} className="shrink-0 rounded-full bg-moss px-4 py-1.5 text-xs font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50">
-                      {busy === r.service ? "Buying…" : "Buy"}
-                    </button>
-                  </li>
-                ))}
+                {rates.map((r) => {
+                  const isFirstClass = r.service === "First";
+                  return (
+                    <li key={r.service} className="flex items-center justify-between gap-3 rounded-lg border border-sand px-3 py-2 text-sm">
+                      <span>
+                        <span className="font-medium text-ink">{r.label}</span>
+                        <span className="text-stone"> · {formatPrice(r.cents)} · {r.minDays}-{r.maxDays} days</span>
+                        {untracked && isFirstClass && <span className="ml-2 rounded-full bg-moss/15 px-2 py-0.5 text-xs text-moss-600">matches paid</span>}
+                      </span>
+                      <button onClick={() => run(r.service, () => buyOrderLabel(orderId, r.service))} disabled={working} className="shrink-0 rounded-full bg-moss px-4 py-1.5 text-xs font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50">
+                        {busy === r.service ? "Buying…" : "Buy"}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
+
+          {untracked && (
+            <div className="border-t border-sand pt-3">
+              <button onClick={() => run("stamp", () => markShippedNoLabel(orderId))} disabled={working} className="text-sm text-stone underline hover:text-ink disabled:opacity-50">
+                {busy === "stamp" ? "Marking…" : "Or mark shipped with a physical stamp (no label)"}
+              </button>
+            </div>
+          )}
         </div>
       )}
       {error && <p className="mt-3 text-sm text-clay">{error}</p>}

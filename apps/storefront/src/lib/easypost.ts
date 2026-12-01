@@ -91,18 +91,23 @@ const authHeader = () => "Basic " + Buffer.from(`${KEY}:`).toString("base64");
 
 type RawRate = { id: string; carrier: string; service: string; rate: string; delivery_days: number | null };
 
-async function createShipment(to: ToAddress, weightOz: number): Promise<{ id: string; rates: RawRate[] } | { error: string }> {
+// First-Class Mail (letters/flats, up to 13 oz) is only rated when the shipment
+// is created as the matching package. Seed orders mail as large envelopes.
+const FIRST_CLASS_SERVICE = "First";
+const FLAT_PACKAGE = "Flat"; // USPS First-Class Mail Large Envelope
+
+async function createShipment(to: ToAddress, weightOz: number, predefinedPackage?: string): Promise<{ id: string; rates: RawRate[] } | { error: string }> {
   if (!KEY) return { error: "EasyPost is not configured." };
   const from = fromAddress();
   if (!from) return { error: "Ship-from address is not configured (SHIP_FROM_* in .env)." };
   if (!to.zip || !to.street1) return { error: "Order has no shipping address to ship to." };
   try {
+    const parcel: Record<string, unknown> = { weight: Math.max(1, Math.round(weightOz)) };
+    if (predefinedPackage) parcel.predefined_package = predefinedPackage;
     const res = await fetch("https://api.easypost.com/v2/shipments", {
       method: "POST",
       headers: { Authorization: authHeader(), "Content-Type": "application/json" },
-      body: JSON.stringify({
-        shipment: { to_address: { country: "US", ...to }, from_address: from, parcel: { weight: Math.max(1, Math.round(weightOz)) } },
-      }),
+      body: JSON.stringify({ shipment: { to_address: { country: "US", ...to }, from_address: from, parcel } }),
     });
     const shipment = await res.json();
     if (!res.ok) return { error: JSON.stringify(shipment).slice(0, 180) };
@@ -114,24 +119,37 @@ async function createShipment(to: ToAddress, weightOz: number): Promise<{ id: st
 
 export type ServiceRate = { carrier: string; service: string; label: string; cents: number; minDays: number; maxDays: number };
 
-/** List the buyable (allowed) carrier services for an order, cheapest-first, deduped by label. */
-export async function listServices(to: ToAddress, weightOz: number): Promise<{ services: ServiceRate[] } | { error: string }> {
-  const ship = await createShipment(to, weightOz);
-  if ("error" in ship) return { error: ship.error };
-  const mapped = ship.rates
-    .filter((r) => allowed(r.carrier, r.service))
+function mapRates(rates: RawRate[], onlyService?: string): ServiceRate[] {
+  return rates
+    .filter((r) => allowed(r.carrier, r.service) && (!onlyService || r.service === onlyService))
     .map((r) => ({ carrier: r.carrier.replace(/Default$/, ""), service: r.service, label: label(r.carrier, r.service), cents: Math.round(parseFloat(r.rate) * 100), minDays: r.delivery_days ?? 2, maxDays: (r.delivery_days ?? 5) + 2 }))
-    .filter((r) => r.cents > 0)
-    .sort((a, b) => a.cents - b.cents);
+    .filter((r) => r.cents > 0);
+}
+
+/**
+ * List buyable services for an order: tracked package rates (Ground Advantage,
+ * etc.) plus the untracked First-Class Mail large-envelope rate. Cheapest-first,
+ * deduped by label.
+ */
+export async function listServices(to: ToAddress, weightOz: number): Promise<{ services: ServiceRate[] } | { error: string }> {
+  const [pkg, flat] = await Promise.all([
+    createShipment(to, weightOz),
+    createShipment(to, weightOz, FLAT_PACKAGE),
+  ]);
+  const out: ServiceRate[] = [];
+  if (!("error" in pkg)) out.push(...mapRates(pkg.rates));
+  if (!("error" in flat)) out.push(...mapRates(flat.rates, FIRST_CLASS_SERVICE));
+  if (out.length === 0) return { error: "error" in pkg ? pkg.error : "No rates were returned for this order." };
+  out.sort((a, b) => a.cents - b.cents);
   const seen = new Set<string>();
   const services: ServiceRate[] = [];
-  for (const r of mapped) { if (seen.has(r.label)) continue; seen.add(r.label); services.push(r); }
+  for (const r of out) { if (seen.has(r.label)) continue; seen.add(r.label); services.push(r); }
   return { services };
 }
 
-/** Buy a label for a SPECIFIC service (e.g. "GroundAdvantage"), not just the cheapest. */
+/** Buy a label for a SPECIFIC service. First-Class ships as a Flat; others as a parcel. */
 export async function buyLabelForService(to: ToAddress, weightOz: number, service: string): Promise<LabelResult | { error: string }> {
-  const ship = await createShipment(to, weightOz);
+  const ship = await createShipment(to, weightOz, service === FIRST_CLASS_SERVICE ? FLAT_PACKAGE : undefined);
   if ("error" in ship) return { error: ship.error };
   const chosen = ship.rates
     .filter((r) => allowed(r.carrier, r.service) && r.service === service)
