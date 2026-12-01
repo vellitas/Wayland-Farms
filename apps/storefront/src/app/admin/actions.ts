@@ -15,6 +15,7 @@ import { generateSeoFor } from "@/lib/seo";
 import { generateEnrichment, type Enrichment } from "@/lib/enrich";
 import { generateJournalPost, type GeneratedPost } from "@/lib/journal-ai";
 import { parsePack } from "@/lib/sourcing-math";
+import { extractOfferings } from "@/lib/sourcing-import";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -677,6 +678,48 @@ export async function deleteVendorOffering(id: string): Promise<void> {
   await requireAdmin();
   await db.delete(schema.vendorOfferings).where(eq(schema.vendorOfferings.id, id));
   revalidatePath("/admin/sourcing");
+}
+
+/**
+ * AI import: read a vendor page/price-list (pasted text and/or URLs) and return
+ * extracted offerings as editable drafts. Nothing is saved; the admin reviews
+ * and adds. `sources` is free text: lines beginning with http are fetched, the
+ * rest is treated as pasted content.
+ */
+export async function importOfferingsDraft(vendorId: string, cropHint: string, sources: string): Promise<{ drafts: OfferingInput[]; notes: string[] }> {
+  await requireAdmin();
+  const vendor = await db.query.vendors.findFirst({ where: eq(schema.vendors.id, vendorId), columns: { name: true } });
+  if (!vendor) throw new Error("Pick a vendor.");
+  const lines = sources.split("\n").map((l) => l.trim());
+  const urls = lines.filter((l) => /^https?:\/\//i.test(l));
+  const text = lines.filter((l) => !/^https?:\/\//i.test(l)).join("\n");
+  const { offerings, notes } = await extractOfferings({ vendorName: vendor.name, cropHint: cropHint.trim(), urls, text });
+  const drafts: OfferingInput[] = offerings.map((o) => ({
+    vendorId,
+    variety: o.variety,
+    crop: o.crop || cropHint.trim(),
+    url: o.url,
+    packLabel: o.packLabel,
+    seedCount: o.seedCount,
+    weightGrams: o.weightGrams,
+    seedsPerGram: o.seedsPerGram,
+    price: o.price,
+    untreated: !o.treated,
+    organic: o.organic,
+    inStock: true,
+  }));
+  return { drafts, notes };
+}
+
+export async function addVendorOfferingsBatch(items: OfferingInput[]): Promise<{ added: number }> {
+  await requireAdmin();
+  let added = 0;
+  for (const it of items) {
+    try { await db.insert(schema.vendorOfferings).values(offeringValues(it)); added++; }
+    catch { /* skip rows that fail validation (e.g. missing price) */ }
+  }
+  revalidatePath("/admin/sourcing");
+  return { added };
 }
 
 export async function createDiscountAction(input: CreateDiscountInput) {

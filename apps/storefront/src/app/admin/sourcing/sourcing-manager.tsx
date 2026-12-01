@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import type { OfferingRow } from "@/lib/sourcing";
 import { normalizeSeedCount, costPer1000Cents, parsePack, PACKET_MAX_SEEDS } from "@/lib/sourcing-math";
 import { formatPrice } from "@/lib/format";
-import { addVendorOffering, deleteVendorOffering, setOfferingStock, type OfferingInput } from "../actions";
+import { addVendorOffering, deleteVendorOffering, setOfferingStock, importOfferingsDraft, addVendorOfferingsBatch, type OfferingInput } from "../actions";
 
 type Vendor = { id: string; name: string; sellsByWeight: boolean; freeShipThresholdCents: number | null; notes: string | null };
 
@@ -23,6 +23,37 @@ export function SourcingManager({ vendors, offerings }: { vendors: Vendor[]; off
   const [err, setErr] = useState<string | null>(null);
   const set = <K extends keyof OfferingInput>(k: K, v: OfferingInput[K]) => setForm((f) => ({ ...f, [k]: v }));
   const working = pending || busy !== null;
+
+  // --- AI import ---
+  const [impVendor, setImpVendor] = useState(vendors[0]?.id ?? "");
+  const [impCrop, setImpCrop] = useState("pepper");
+  const [impSources, setImpSources] = useState("");
+  const [drafts, setDrafts] = useState<OfferingInput[] | null>(null);
+  const [impNotes, setImpNotes] = useState<string[]>([]);
+
+  const runImport = () =>
+    start(async () => {
+      setErr(null); setBusy("import"); setDrafts(null); setImpNotes([]);
+      try {
+        const { drafts, notes } = await importOfferingsDraft(impVendor, impCrop, impSources);
+        setDrafts(drafts);
+        setImpNotes(notes.concat(drafts.length === 0 ? ["No offerings found in that content."] : []));
+      } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
+    });
+
+  const setDraft = (i: number, patch: Partial<OfferingInput>) =>
+    setDrafts((d) => (d ? d.map((row, j) => (j === i ? { ...row, ...patch } : row)) : d));
+
+  const addDrafts = () =>
+    start(async () => {
+      if (!drafts) return;
+      setErr(null); setBusy("adddrafts");
+      try {
+        const res = await addVendorOfferingsBatch(drafts);
+        setDrafts(null); setImpSources("");
+        setImpNotes([`Added ${res.added} offering${res.added === 1 ? "" : "s"}.`]);
+      } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
+    });
 
   // Live normalization preview from the current form.
   const preview = useMemo(() => {
@@ -146,6 +177,88 @@ export function SourcingManager({ vendors, offerings }: { vendors: Vendor[]; off
           </span>
           {err && <span className="text-sm text-clay">{err}</span>}
         </div>
+      </section>
+
+      {/* AI import from a vendor page */}
+      <section className="rounded-xl border border-sand bg-white p-5">
+        <h2 className="font-medium text-forest">Import from a vendor page</h2>
+        <p className="mt-1 text-sm text-stone">
+          Paste a vendor product or category page (or a price list), or put a URL on its own line and
+          we will fetch it. Claude pulls out every size and price; you review and add. Facts only, it
+          never invents a price or count.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-4">
+          <div>
+            <label className={lbl}>Vendor</label>
+            <select value={impVendor} onChange={(e) => setImpVendor(e.target.value)} className={input}>
+              {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={lbl}>Likely crop</label>
+            <input value={impCrop} onChange={(e) => setImpCrop(e.target.value)} placeholder="pepper" className={input} />
+          </div>
+        </div>
+        <div className="mt-3">
+          <label className={lbl}>Page content or URL(s)</label>
+          <textarea value={impSources} onChange={(e) => setImpSources(e.target.value)} rows={6} placeholder={"https://vendor.com/product...\n\n...or paste the page / price-list text here"} className={`${input} font-mono text-xs`} />
+        </div>
+        <div className="mt-3 flex items-center gap-4">
+          <button onClick={runImport} disabled={working || !impSources.trim()} className="rounded-full bg-moss px-6 py-2 text-sm font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50">
+            {busy === "import" ? "Reading…" : "Extract offerings"}
+          </button>
+          {impNotes.map((n, i) => <span key={i} className="text-sm text-stone">{n}</span>)}
+        </div>
+
+        {drafts && drafts.length > 0 && (
+          <div className="mt-5 space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-forest">{drafts.length} extracted, review and edit, then add</p>
+              <button onClick={addDrafts} disabled={working} className="rounded-full border border-moss px-5 py-1.5 text-sm font-medium text-moss-600 transition hover:bg-moss hover:text-cream disabled:opacity-50">
+                {busy === "adddrafts" ? "Adding…" : `Add all ${drafts.length}`}
+              </button>
+            </div>
+            <div className="overflow-hidden rounded-lg border border-sand">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-sand text-left text-xs uppercase tracking-wide text-stone">
+                    <th className="px-3 py-2">Variety</th>
+                    <th className="px-2 py-2">Pack</th>
+                    <th className="px-2 py-2 text-right">Price</th>
+                    <th className="px-2 py-2 text-right">≈ $/1,000</th>
+                    <th className="px-2 py-2">Flags</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {drafts.map((d, i) => {
+                    const priceCents = Math.round((parseFloat(d.price) || 0) * 100);
+                    let seeds = d.seedCount.trim() ? parseInt(d.seedCount, 10) : null;
+                    let g = d.weightGrams.trim() ? parseFloat(d.weightGrams) : null;
+                    if (!seeds && !g && d.packLabel.trim()) { const p = parsePack(d.packLabel); seeds = p.seedCount ?? null; g = p.weightGrams ?? null; }
+                    const s = normalizeSeedCount({ seedCount: seeds, weightGrams: g, seedsPerGram: d.seedsPerGram.trim() ? parseFloat(d.seedsPerGram) : null, crop: d.crop });
+                    const per = priceCents > 0 ? costPer1000Cents(priceCents, s) : null;
+                    return (
+                      <tr key={i} className="border-b border-sand/60 last:border-0">
+                        <td className="px-3 py-1.5"><input value={d.variety} onChange={(e) => setDraft(i, { variety: e.target.value })} className="w-full rounded border border-sand px-2 py-1 text-xs" /></td>
+                        <td className="px-2 py-1.5"><input value={d.packLabel} onChange={(e) => setDraft(i, { packLabel: e.target.value })} className="w-24 rounded border border-sand px-2 py-1 text-xs" /></td>
+                        <td className="px-2 py-1.5 text-right"><input value={d.price} onChange={(e) => setDraft(i, { price: e.target.value })} className="w-16 rounded border border-sand px-2 py-1 text-right text-xs" /></td>
+                        <td className="px-2 py-1.5 text-right font-medium">{per != null ? formatPrice(per) : "—"}</td>
+                        <td className="px-2 py-1.5">
+                          <span className="flex flex-wrap gap-1">
+                            {s != null && s <= PACKET_MAX_SEEDS && <Flag c="bg-ochre/20 text-ink">Packet</Flag>}
+                            {!d.untreated && <Flag c="bg-clay/10 text-clay">Treated</Flag>}
+                            {d.organic && <Flag c="bg-sage/20 text-forest">Organic</Flag>}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-stone">Rows without a price are skipped on add. Edit anything above before adding.</p>
+          </div>
+        )}
       </section>
 
       {/* Offerings grouped by variety */}
