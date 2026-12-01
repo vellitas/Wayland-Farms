@@ -91,7 +91,7 @@ const TZ = "America/New_York";
 const PAID = sql`payment_status in ('paid','partially_refunded')`;
 
 export type Dashboard = {
-  kpis: { revToday: number; nToday: number; rev7: number; n7: number; rev30: number; n30: number };
+  kpis: { revToday: number; nToday: number; rev7: number; n7: number; rev30: number; n30: number; nAll: number; revAll: number };
   spark: { label: string; rev: number }[];
   needsFulfillment: {
     count: number;
@@ -110,7 +110,9 @@ export async function getDashboard(): Promise<Dashboard> {
         coalesce(sum(net) filter (where created_at >= now() - interval '7 days'), 0)::int rev_7,
         count(*) filter (where created_at >= now() - interval '7 days')::int n_7,
         coalesce(sum(net) filter (where created_at >= now() - interval '30 days'), 0)::int rev_30,
-        count(*) filter (where created_at >= now() - interval '30 days')::int n_30
+        count(*) filter (where created_at >= now() - interval '30 days')::int n_30,
+        count(*)::int n_all,
+        coalesce(sum(net), 0)::int rev_all
       from (
         select created_at, (total_cents - refunded_cents) net,
                (created_at at time zone ${TZ})::date et_date,
@@ -162,6 +164,7 @@ export async function getDashboard(): Promise<Dashboard> {
       revToday: k.rev_today ?? 0, nToday: k.n_today ?? 0,
       rev7: k.rev_7 ?? 0, n7: k.n_7 ?? 0,
       rev30: k.rev_30 ?? 0, n30: k.n_30 ?? 0,
+      nAll: k.n_all ?? 0, revAll: k.rev_all ?? 0,
     },
     spark: (sparkRows as unknown as { label: string; rev: number }[]),
     needsFulfillment: {

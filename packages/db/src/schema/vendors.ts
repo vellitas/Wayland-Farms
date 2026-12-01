@@ -45,6 +45,10 @@ export const vendorOfferings = pgTable("vendor_offerings", {
   organic: boolean("organic").notNull().default(false),
   inStock: boolean("in_stock").notNull().default(true),
   lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+  // Monthly refresh proposals (propose + approve). Non-null => pending review.
+  proposedPriceCents: integer("proposed_price_cents"),
+  proposedInStock: boolean("proposed_in_stock"),
+  checkNote: text("check_note"), // e.g. "price 4.99 -> 5.49" or "could not fetch, verify"
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

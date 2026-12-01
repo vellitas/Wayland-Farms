@@ -677,6 +677,29 @@ export async function linkOffering(id: string, productId: string): Promise<void>
   revalidatePath("/admin/sourcing");
 }
 
+/** Accept a monthly-refresh proposal: apply the proposed price/stock, clear it. */
+export async function acceptOfferingProposal(id: string): Promise<void> {
+  await requireAdmin();
+  const o = await db.query.vendorOfferings.findFirst({
+    where: eq(schema.vendorOfferings.id, id),
+    columns: { proposedPriceCents: true, proposedInStock: true, priceCents: true, inStock: true },
+  });
+  if (!o) return;
+  await db.update(schema.vendorOfferings).set({
+    priceCents: o.proposedPriceCents ?? o.priceCents,
+    inStock: o.proposedInStock ?? o.inStock,
+    proposedPriceCents: null, proposedInStock: null, checkNote: null, updatedAt: new Date(),
+  }).where(eq(schema.vendorOfferings.id, id));
+  revalidatePath("/admin/sourcing");
+}
+
+/** Dismiss a proposal: clear it, keep current values. */
+export async function dismissOfferingProposal(id: string): Promise<void> {
+  await requireAdmin();
+  await db.update(schema.vendorOfferings).set({ proposedPriceCents: null, proposedInStock: null, checkNote: null, updatedAt: new Date() }).where(eq(schema.vendorOfferings.id, id));
+  revalidatePath("/admin/sourcing");
+}
+
 export async function setOfferingStock(id: string, inStock: boolean): Promise<void> {
   await requireAdmin();
   await db.update(schema.vendorOfferings).set({ inStock, lastCheckedAt: new Date(), updatedAt: new Date() }).where(eq(schema.vendorOfferings.id, id));

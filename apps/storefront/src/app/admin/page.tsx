@@ -48,10 +48,11 @@ export default async function AdminDashboard() {
       </section>
 
       {/* Revenue KPIs */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Today" value={formatPrice(d.kpis.revToday)} sub={`${d.kpis.nToday} order${d.kpis.nToday === 1 ? "" : "s"}`} />
         <Kpi label="Last 7 days" value={formatPrice(d.kpis.rev7)} sub={`${d.kpis.n7} orders`} />
         <Kpi label="Last 30 days" value={formatPrice(d.kpis.rev30)} sub={`${d.kpis.n30} orders`} />
+        <Kpi label="Lifetime orders" value={d.kpis.nAll.toLocaleString()} sub={`${formatPrice(d.kpis.revAll)} all-time`} />
       </div>
 
       {/* 14-day revenue chart */}

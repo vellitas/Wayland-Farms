@@ -4,7 +4,8 @@ import { useMemo, useState, useTransition } from "react";
 import type { OfferingRow } from "@/lib/sourcing";
 import { normalizeSeedCount, costPer1000Cents, parsePack, PACKET_MAX_SEEDS } from "@/lib/sourcing-math";
 import { formatPrice } from "@/lib/format";
-import { addVendorOffering, deleteVendorOffering, setOfferingStock, linkOffering, importOfferingsDraft, addVendorOfferingsBatch, type OfferingInput } from "../actions";
+import type { ProposalRow } from "@/lib/sourcing";
+import { addVendorOffering, deleteVendorOffering, setOfferingStock, linkOffering, importOfferingsDraft, addVendorOfferingsBatch, acceptOfferingProposal, dismissOfferingProposal, type OfferingInput } from "../actions";
 
 type Vendor = { id: string; name: string; sellsByWeight: boolean; freeShipThresholdCents: number | null; notes: string | null };
 type Product = { id: string; name: string };
@@ -32,7 +33,7 @@ function ProductPicker({ products, value, onChange, className }: { products: Pro
   );
 }
 
-export function SourcingManager({ vendors, products, offerings }: { vendors: Vendor[]; products: Product[]; offerings: OfferingRow[] }) {
+export function SourcingManager({ vendors, products, offerings, proposals }: { vendors: Vendor[]; products: Product[]; offerings: OfferingRow[]; proposals: ProposalRow[] }) {
   const [form, setForm] = useState<OfferingInput>({ ...EMPTY, vendorId: vendors[0]?.id ?? "" });
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<string | null>(null);
@@ -106,6 +107,11 @@ export function SourcingManager({ vendors, products, offerings }: { vendors: Ven
   const link = (o: OfferingRow, productId: string) =>
     start(async () => { setBusy(o.id); try { await linkOffering(o.id, productId); } finally { setBusy(null); } });
 
+  const acceptProposal = (p: ProposalRow) =>
+    start(async () => { setBusy(p.id); try { await acceptOfferingProposal(p.id); } finally { setBusy(null); } });
+  const dismissProposal = (p: ProposalRow) =>
+    start(async () => { setBusy(p.id); try { await dismissOfferingProposal(p.id); } finally { setBusy(null); } });
+
   const remove = (o: OfferingRow) =>
     start(async () => {
       if (!confirm(`Delete this ${o.vendorName} offering for ${o.variety}?`)) return;
@@ -142,6 +148,36 @@ export function SourcingManager({ vendors, products, offerings }: { vendors: Ven
       <datalist id="wf-products">
         {products.map((p) => <option key={p.id} value={p.name} />)}
       </datalist>
+
+      {/* Monthly refresh: proposed updates to review */}
+      {proposals.length > 0 && (
+        <section className="rounded-xl border border-ochre/40 bg-ochre/10 p-5">
+          <h2 className="font-medium text-forest">Proposed updates ({proposals.length})</h2>
+          <p className="mt-1 text-sm text-stone">From the monthly refresh. Accept to apply the new price or stock, or dismiss to keep what you have.</p>
+          <div className="mt-3 space-y-2">
+            {proposals.map((p) => {
+              const hasChange = p.proposedPriceCents != null || p.proposedInStock != null;
+              return (
+                <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sand bg-white px-4 py-2.5 text-sm">
+                  <div className="min-w-0">
+                    <span className="font-medium text-forest">{p.variety}</span>
+                    <span className="ml-2 text-xs text-stone">{p.vendorName}{p.packLabel ? ` · ${p.packLabel}` : ""}</span>
+                    <p className="text-xs text-stone">
+                      {p.checkNote}
+                      {p.proposedPriceCents != null && <> · now {formatPrice(p.priceCents)} → <strong className="text-ink">{formatPrice(p.proposedPriceCents)}</strong></>}
+                      {p.proposedInStock != null && <> · {p.proposedInStock ? "mark in stock" : "mark out of stock"}</>}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    {hasChange && <button onClick={() => acceptProposal(p)} disabled={working} className="rounded-full bg-moss px-4 py-1 text-xs font-medium text-cream hover:bg-moss-600 disabled:opacity-50">{busy === p.id ? "…" : "Accept"}</button>}
+                    <button onClick={() => dismissProposal(p)} disabled={working} className="text-xs text-stone hover:text-ink disabled:opacity-50">{hasChange ? "Dismiss" : "Mark reviewed"}</button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Add offering */}
       <section className="rounded-xl border border-moss/30 bg-parchment p-5">

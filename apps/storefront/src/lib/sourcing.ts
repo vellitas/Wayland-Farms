@@ -31,6 +31,30 @@ export async function getVendors() {
   return db.select().from(schema.vendors).orderBy(asc(schema.vendors.preferenceRank), asc(schema.vendors.name));
 }
 
+export type ProposalRow = {
+  id: string; vendorName: string; variety: string; packLabel: string | null;
+  priceCents: number; inStock: boolean;
+  proposedPriceCents: number | null; proposedInStock: boolean | null; checkNote: string;
+};
+
+/** Offerings with a pending monthly-refresh proposal (check_note set). */
+export async function getOfferingProposals(): Promise<ProposalRow[]> {
+  const rows = (await db.execute(sql`
+    select o.id, ven.name vendor_name, o.variety, o.pack_label, o.price_cents, o.in_stock,
+      o.proposed_price_cents, o.proposed_in_stock, o.check_note
+    from vendor_offerings o join vendors ven on ven.id = o.vendor_id
+    where o.check_note is not null
+    order by (o.proposed_price_cents is not null or o.proposed_in_stock is not null) desc, lower(o.variety)`)) as unknown as {
+    id: string; vendor_name: string; variety: string; pack_label: string | null; price_cents: number; in_stock: boolean;
+    proposed_price_cents: number | null; proposed_in_stock: boolean | null; check_note: string;
+  }[];
+  return rows.map((r) => ({
+    id: r.id, vendorName: r.vendor_name, variety: r.variety, packLabel: r.pack_label,
+    priceCents: r.price_cents, inStock: r.in_stock,
+    proposedPriceCents: r.proposed_price_cents, proposedInStock: r.proposed_in_stock, checkNote: r.check_note,
+  }));
+}
+
 /** Minimal product list for the offering-to-catalog linking typeahead. */
 export async function getProductsLite(): Promise<{ id: string; name: string }[]> {
   const rows = (await db.execute(sql`select id, name from products where enabled = true order by name`)) as unknown as { id: string; name: string }[];

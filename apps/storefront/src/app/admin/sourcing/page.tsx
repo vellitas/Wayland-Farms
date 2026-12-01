@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getVendors, getOfferings, getProductsLite } from "@/lib/sourcing";
+import { getVendors, getOfferings, getProductsLite, getOfferingProposals } from "@/lib/sourcing";
 import { getBuyPlan, type BuyPlan } from "@/lib/buy-plan";
 import { formatPrice } from "@/lib/format";
 import { SourcingManager } from "./sourcing-manager";
@@ -7,8 +7,8 @@ import { SourcingManager } from "./sourcing-manager";
 export const dynamic = "force-dynamic";
 
 export default async function SourcingPage() {
-  const [vendors, offerings, products, plan] = await Promise.all([
-    getVendors(), getOfferings(), getProductsLite(), getBuyPlan(),
+  const [vendors, offerings, products, plan, proposals] = await Promise.all([
+    getVendors(), getOfferings(), getProductsLite(), getBuyPlan(), getOfferingProposals(),
   ]);
 
   return (
@@ -35,6 +35,7 @@ export default async function SourcingPage() {
         vendors={vendors.map((v) => ({ id: v.id, name: v.name, sellsByWeight: v.sellsByWeight, freeShipThresholdCents: v.freeShipThresholdCents, notes: v.notes }))}
         products={products}
         offerings={offerings}
+        proposals={proposals}
       />
     </div>
   );
