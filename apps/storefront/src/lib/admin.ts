@@ -189,7 +189,9 @@ export type MarginRow = {
   slug: string;
   priceCents: number;
   costCents: number | null;
-  units: number;
+  siteUnits: number; // Wayland website (order history)
+  amazonUnits: number; // Amazon FBA + FBM
+  units: number; // combined total demand
   marginCents: number;
   marginPct: number;
   known: boolean;
@@ -197,25 +199,30 @@ export type MarginRow = {
 
 export async function getMargins(): Promise<{
   rows: MarginRow[];
-  summary: { sellers: number; costed: number; belowCost: number; avgMarginPct: number };
+  summary: {
+    sellers: number; costed: number; belowCost: number; avgMarginPct: number;
+    siteUnits: number; amazonUnits: number; totalUnits: number;
+  };
 }> {
   const data = (await db.execute(sql`
     select p.id, p.name, p.slug,
       coalesce(p.price_from_cents, v.price_cents, 0)::int price,
       v.cost_cents,
-      coalesce(s.units, 0)::int units
+      coalesce(s.units, 0)::int site_units,
+      coalesce(p.amazon_units, 0)::int amazon_units
     from products p
     join variants v on v.product_id = p.id
     left join (select product_id, sum(quantity) units from order_items group by product_id) s on s.product_id = p.id
     where p.enabled = true
-    order by units desc nulls last, p.name`)) as unknown as {
-    id: string; name: string; slug: string; price: number; cost_cents: number | null; units: number;
+    order by (coalesce(s.units,0) + coalesce(p.amazon_units,0)) desc nulls last, p.name`)) as unknown as {
+    id: string; name: string; slug: string; price: number; cost_cents: number | null; site_units: number; amazon_units: number;
   }[];
 
   const rows: MarginRow[] = data.map((r) => {
     const m = computeMargin(r.price, r.cost_cents);
     return {
-      id: r.id, name: r.name, slug: r.slug, priceCents: r.price, costCents: r.cost_cents, units: r.units,
+      id: r.id, name: r.name, slug: r.slug, priceCents: r.price, costCents: r.cost_cents,
+      siteUnits: r.site_units, amazonUnits: r.amazon_units, units: r.site_units + r.amazon_units,
       marginCents: m.marginCents, marginPct: m.marginPct, known: m.known,
     };
   });
@@ -230,6 +237,9 @@ export async function getMargins(): Promise<{
       costed: sold.filter((r) => r.known).length,
       belowCost: soldKnown.filter((r) => r.marginCents < 0).length,
       avgMarginPct,
+      siteUnits: rows.reduce((s, r) => s + r.siteUnits, 0),
+      amazonUnits: rows.reduce((s, r) => s + r.amazonUnits, 0),
+      totalUnits: rows.reduce((s, r) => s + r.units, 0),
     },
   };
 }

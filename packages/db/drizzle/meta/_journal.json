@@ -71,6 +71,13 @@
       "when": 1795976486727,
       "tag": "0009_ordinary_the_twelve",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796106677091,
+      "tag": "0010_charming_korvac",
+      "breakpoints": true
     }
   ]
 }

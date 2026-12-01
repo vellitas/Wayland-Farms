@@ -1,0 +1,1 @@
+ALTER TABLE "products" ADD COLUMN "amazon_units" integer DEFAULT 0 NOT NULL;

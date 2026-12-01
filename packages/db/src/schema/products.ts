@@ -30,6 +30,11 @@ export const products = pgTable("products", {
   // Direct supplier reorder link, surfaced in the restock workflow.
   supplierUrl: text("supplier_url"),
 
+  // All-time Amazon units sold (FBA + FBM combined), imported from Seller Central
+  // reports and mapped to our catalog. Site order history lives in order_items;
+  // this plus that is the product's true total demand.
+  amazonUnits: integer("amazon_units").notNull().default(0),
+
   // Price shown as "from" — the authoritative per-variant price lives on variants.
   // Denormalized here for cheap list/sort/filter without joining every variant.
   priceFromCents: integer("price_from_cents"),

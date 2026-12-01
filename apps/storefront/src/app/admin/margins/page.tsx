@@ -27,6 +27,13 @@ export default async function MarginsPage() {
         <Stat label="Avg margin (sellers)" value={summary.costed ? `${Math.round(summary.avgMarginPct * 100)}%` : "—"} />
       </div>
 
+      {/* Total demand across all three channels */}
+      <div className="grid grid-cols-3 gap-4">
+        <Stat label="Website units" value={summary.siteUnits.toLocaleString()} />
+        <Stat label="Amazon units (FBA + FBM)" value={summary.amazonUnits.toLocaleString()} />
+        <Stat label="Total units sold" value={summary.totalUnits.toLocaleString()} />
+      </div>
+
       <div className="overflow-hidden rounded-xl border border-sand bg-white">
         <table className="w-full text-sm">
           <thead>
@@ -36,7 +43,9 @@ export default async function MarginsPage() {
               <th className="px-2 py-2.5 text-right">Cost</th>
               <th className="px-2 py-2.5 text-right">Margin</th>
               <th className="px-2 py-2.5 text-right">%</th>
-              <th className="px-4 py-2.5 text-right">Units</th>
+              <th className="px-2 py-2.5 text-right">Web</th>
+              <th className="px-2 py-2.5 text-right">Amazon</th>
+              <th className="px-4 py-2.5 text-right">Total</th>
             </tr>
           </thead>
           <tbody>
@@ -61,7 +70,9 @@ export default async function MarginsPage() {
                 <td className={`px-2 py-2 text-right ${r.known && r.marginCents < 0 ? "text-clay" : "text-stone"}`}>
                   {r.known ? `${Math.round(r.marginPct * 100)}%` : "—"}
                 </td>
-                <td className="px-4 py-2 text-right text-stone">{r.units || "—"}</td>
+                <td className="px-2 py-2 text-right text-stone">{r.siteUnits || "—"}</td>
+                <td className="px-2 py-2 text-right text-stone">{r.amazonUnits || "—"}</td>
+                <td className="px-4 py-2 text-right font-medium text-ink">{r.units || "—"}</td>
               </tr>
             ))}
           </tbody>

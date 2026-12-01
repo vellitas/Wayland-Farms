@@ -71,7 +71,7 @@ export async function getPricingSuggestions(): Promise<{
     select p.id, p.name, p.slug,
       coalesce(p.price_from_cents, v.price_cents, 0)::int price,
       v.cost_cents,
-      coalesce(s.units, 0)::int units,
+      (coalesce(s.units, 0) + coalesce(p.amazon_units, 0))::int units,
       coalesce(s30.units, 0)::int units30d
     from products p
     join variants v on v.product_id = p.id
