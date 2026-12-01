@@ -4,19 +4,35 @@ import { useMemo, useState, useTransition } from "react";
 import type { OfferingRow } from "@/lib/sourcing";
 import { normalizeSeedCount, costPer1000Cents, parsePack, PACKET_MAX_SEEDS } from "@/lib/sourcing-math";
 import { formatPrice } from "@/lib/format";
-import { addVendorOffering, deleteVendorOffering, setOfferingStock, importOfferingsDraft, addVendorOfferingsBatch, type OfferingInput } from "../actions";
+import { addVendorOffering, deleteVendorOffering, setOfferingStock, linkOffering, importOfferingsDraft, addVendorOfferingsBatch, type OfferingInput } from "../actions";
 
 type Vendor = { id: string; name: string; sellsByWeight: boolean; freeShipThresholdCents: number | null; notes: string | null };
+type Product = { id: string; name: string };
 
 const input = "w-full rounded-lg border border-sand bg-white px-3 py-2 text-sm outline-none focus:border-moss";
 const lbl = "block text-xs font-medium uppercase tracking-wide text-stone mb-1";
 
 const EMPTY: OfferingInput = {
-  vendorId: "", variety: "", crop: "pepper", url: "", packLabel: "", seedCount: "", weightGrams: "",
+  vendorId: "", productId: "", variety: "", crop: "pepper", url: "", packLabel: "", seedCount: "", weightGrams: "",
   seedsPerGram: "", price: "", untreated: true, organic: false, inStock: true,
 };
 
-export function SourcingManager({ vendors, offerings }: { vendors: Vendor[]; offerings: OfferingRow[] }) {
+/** Datalist-backed catalog picker. A single shared <datalist id="wf-products"> is
+ *  rendered once by the manager; these inputs reference it by id. */
+function ProductPicker({ products, value, onChange, className }: { products: Product[]; value: string; onChange: (id: string) => void; className?: string }) {
+  const name = products.find((p) => p.id === value)?.name ?? "";
+  return (
+    <input
+      list="wf-products"
+      defaultValue={name}
+      placeholder="link to a product…"
+      onChange={(e) => onChange(products.find((p) => p.name === e.target.value)?.id ?? "")}
+      className={className ?? input}
+    />
+  );
+}
+
+export function SourcingManager({ vendors, products, offerings }: { vendors: Vendor[]; products: Product[]; offerings: OfferingRow[] }) {
   const [form, setForm] = useState<OfferingInput>({ ...EMPTY, vendorId: vendors[0]?.id ?? "" });
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<string | null>(null);
@@ -73,17 +89,22 @@ export function SourcingManager({ vendors, offerings }: { vendors: Vendor[]; off
     return { seeds, per1000: priceCents > 0 ? costPer1000Cents(priceCents, seeds) : null };
   }, [form]);
 
+  const [resetKey, setResetKey] = useState(0);
   const add = () =>
     start(async () => {
       setErr(null); setBusy("add");
       try {
         await addVendorOffering(form);
         setForm((f) => ({ ...EMPTY, vendorId: f.vendorId, crop: f.crop }));
+        setResetKey((k) => k + 1);
       } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
     });
 
   const toggleStock = (o: OfferingRow) =>
     start(async () => { setBusy(o.id); try { await setOfferingStock(o.id, !o.inStock); } finally { setBusy(null); } });
+
+  const link = (o: OfferingRow, productId: string) =>
+    start(async () => { setBusy(o.id); try { await linkOffering(o.id, productId); } finally { setBusy(null); } });
 
   const remove = (o: OfferingRow) =>
     start(async () => {
@@ -117,6 +138,11 @@ export function SourcingManager({ vendors, offerings }: { vendors: Vendor[]; off
 
   return (
     <div className="space-y-8">
+      {/* Shared catalog options for every ProductPicker on the page. */}
+      <datalist id="wf-products">
+        {products.map((p) => <option key={p.id} value={p.name} />)}
+      </datalist>
+
       {/* Add offering */}
       <section className="rounded-xl border border-moss/30 bg-parchment p-5">
         <h2 className="font-medium text-forest">Add an offering</h2>
@@ -128,13 +154,17 @@ export function SourcingManager({ vendors, offerings }: { vendors: Vendor[]; off
               {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           </div>
-          <div className="lg:col-span-2">
+          <div>
             <label className={lbl}>Variety</label>
             <input value={form.variety} onChange={(e) => set("variety", e.target.value)} placeholder="e.g. Aji Marchant" className={input} />
           </div>
           <div>
             <label className={lbl}>Crop</label>
             <input value={form.crop} onChange={(e) => set("crop", e.target.value)} placeholder="pepper" className={input} />
+          </div>
+          <div>
+            <label className={lbl}>Links to product</label>
+            <ProductPicker key={resetKey} products={products} value={form.productId} onChange={(id) => set("productId", id)} />
           </div>
           <div>
             <label className={lbl}>Pack label</label>
@@ -223,6 +253,7 @@ export function SourcingManager({ vendors, offerings }: { vendors: Vendor[]; off
                 <thead>
                   <tr className="border-b border-sand text-left text-xs uppercase tracking-wide text-stone">
                     <th className="px-3 py-2">Variety</th>
+                    <th className="px-2 py-2">Catalog</th>
                     <th className="px-2 py-2">Pack</th>
                     <th className="px-2 py-2 text-right">Price</th>
                     <th className="px-2 py-2 text-right">≈ $/1,000</th>
@@ -240,6 +271,7 @@ export function SourcingManager({ vendors, offerings }: { vendors: Vendor[]; off
                     return (
                       <tr key={i} className="border-b border-sand/60 last:border-0">
                         <td className="px-3 py-1.5"><input value={d.variety} onChange={(e) => setDraft(i, { variety: e.target.value })} className="w-full rounded border border-sand px-2 py-1 text-xs" /></td>
+                        <td className="px-2 py-1.5"><ProductPicker products={products} value={d.productId} onChange={(id) => setDraft(i, { productId: id })} className="w-36 rounded border border-sand px-2 py-1 text-xs" /></td>
                         <td className="px-2 py-1.5"><input value={d.packLabel} onChange={(e) => setDraft(i, { packLabel: e.target.value })} className="w-24 rounded border border-sand px-2 py-1 text-xs" /></td>
                         <td className="px-2 py-1.5 text-right"><input value={d.price} onChange={(e) => setDraft(i, { price: e.target.value })} className="w-16 rounded border border-sand px-2 py-1 text-right text-xs" /></td>
                         <td className="px-2 py-1.5 text-right font-medium">{per != null ? formatPrice(per) : "—"}</td>
@@ -275,6 +307,7 @@ export function SourcingManager({ vendors, offerings }: { vendors: Vendor[]; off
                   <thead>
                     <tr className="border-b border-sand text-left text-xs uppercase tracking-wide text-stone">
                       <th className="px-4 py-2">Vendor</th>
+                      <th className="px-2 py-2">Catalog</th>
                       <th className="px-2 py-2">Pack</th>
                       <th className="px-2 py-2 text-right">Seeds</th>
                       <th className="px-2 py-2 text-right">Price</th>
@@ -288,6 +321,13 @@ export function SourcingManager({ vendors, offerings }: { vendors: Vendor[]; off
                       <tr key={o.id} className={`border-b border-sand/60 last:border-0 ${o.id === g.bestId ? "bg-moss/5" : ""}`}>
                         <td className="px-4 py-2">
                           {o.url ? <a href={o.url} target="_blank" rel="noreferrer" className="text-moss hover:underline">{o.vendorName} ↗</a> : o.vendorName}
+                        </td>
+                        <td className="px-2 py-2">
+                          {o.productName ? (
+                            <span className="text-xs text-forest">{o.productName}</span>
+                          ) : (
+                            <ProductPicker products={products} value={o.productId ?? ""} onChange={(id) => { if (id) link(o, id); }} className="w-36 rounded border border-sand px-2 py-1 text-xs" />
+                          )}
                         </td>
                         <td className="px-2 py-2 text-stone">{o.packLabel ?? "—"}</td>
                         <td className="px-2 py-2 text-right">{o.seedCount?.toLocaleString() ?? "—"}</td>

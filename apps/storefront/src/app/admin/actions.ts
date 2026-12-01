@@ -612,6 +612,7 @@ export async function deleteJournalPost(id: string): Promise<void> {
 
 export type OfferingInput = {
   vendorId: string;
+  productId: string; // our catalog product this offering sources ("" if unlinked)
   variety: string;
   crop: string;
   url: string;
@@ -641,6 +642,7 @@ function offeringValues(data: OfferingInput) {
   }
   return {
     vendorId: data.vendorId,
+    productId: data.productId.trim() || null,
     variety: data.variety.trim(),
     crop: data.crop.trim() || null,
     url: data.url.trim() || null,
@@ -665,6 +667,12 @@ export async function addVendorOffering(data: OfferingInput): Promise<void> {
 export async function updateVendorOffering(id: string, data: OfferingInput): Promise<void> {
   await requireAdmin();
   await db.update(schema.vendorOfferings).set({ ...offeringValues(data), updatedAt: new Date() }).where(eq(schema.vendorOfferings.id, id));
+  revalidatePath("/admin/sourcing");
+}
+
+export async function linkOffering(id: string, productId: string): Promise<void> {
+  await requireAdmin();
+  await db.update(schema.vendorOfferings).set({ productId: productId || null, updatedAt: new Date() }).where(eq(schema.vendorOfferings.id, id));
   revalidatePath("/admin/sourcing");
 }
 
@@ -694,8 +702,25 @@ export async function importOfferingsDraft(vendorId: string, cropHint: string, s
   const urls = lines.filter((l) => /^https?:\/\//i.test(l));
   const text = lines.filter((l) => !/^https?:\/\//i.test(l)).join("\n");
   const { offerings, notes } = await extractOfferings({ vendorName: vendor.name, cropHint: cropHint.trim(), urls, text });
+  // Auto-suggest a catalog product per offering by name overlap (editable later).
+  const products = await db.query.products.findMany({ columns: { id: true, name: true } });
+  const matchProduct = (variety: string): string => {
+    const norm = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 2));
+    const vt = norm(variety);
+    if (vt.size === 0) return "";
+    let bestId = "", best = 0;
+    for (const p of products) {
+      const pt = norm(p.name);
+      let inter = 0;
+      for (const w of vt) if (pt.has(w)) inter++;
+      const score = inter / Math.max(1, Math.min(vt.size, pt.size));
+      if (score > best) { best = score; bestId = p.id; }
+    }
+    return best >= 0.5 ? bestId : "";
+  };
   const drafts: OfferingInput[] = offerings.map((o) => ({
     vendorId,
+    productId: matchProduct(o.variety),
     variety: o.variety,
     crop: o.crop || cropHint.trim(),
     url: o.url,

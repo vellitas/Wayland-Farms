@@ -31,6 +31,12 @@ export async function getVendors() {
   return db.select().from(schema.vendors).orderBy(asc(schema.vendors.preferenceRank), asc(schema.vendors.name));
 }
 
+/** Minimal product list for the offering-to-catalog linking typeahead. */
+export async function getProductsLite(): Promise<{ id: string; name: string }[]> {
+  const rows = (await db.execute(sql`select id, name from products where enabled = true order by name`)) as unknown as { id: string; name: string }[];
+  return rows.map((r) => ({ id: r.id, name: r.name }));
+}
+
 export async function getOfferings(): Promise<OfferingRow[]> {
   const rows = (await db.execute(sql`
     select o.id, o.vendor_id, ven.name vendor_name, ven.preference_rank,
