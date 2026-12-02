@@ -25,7 +25,6 @@ const VENDORS: V[] = [
   { name: "Commonwealth Seeds", url: "https://commonwealthseeds.com/", rank: 40, notes: "Limited selection, hard-to-find seed." },
   { name: "Holmes Seed", url: "https://www.holmesseed.com/", rank: 40, notes: "Untreated seed (e.g. Scotch Bonnet Jamaican Yellow untreated)." },
   { name: "Osborne Seed", url: "https://www.osborneseed.com/", rank: 45 },
-  { name: "Green Haven Nursery", url: "https://greenhavennursery.com/", rank: 50 },
   { name: "UF Seeds", url: "https://www.ufseeds.com/", rank: 50 },
   { name: "Harris Seeds", url: "https://www.harrisseeds.com/", rank: 60, notes: "Not a favorite, but has purchased." },
   { name: "Geo Seed", url: "https://0201.nccdn.net/1_2/000/000/185/bf3/geo-price-g26_merged-1.pdf", rank: 65, notes: "Antiquated PDF price list, no technology; good seed; never purchased yet." },
