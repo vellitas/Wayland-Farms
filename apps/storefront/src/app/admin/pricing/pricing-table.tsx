@@ -149,6 +149,14 @@ export function PricingTable({ rows }: { rows: PricingSuggestion[] }) {
                       </span>
                     )}
                   </div>
+
+                  {r.recommendedPacketSeeds != null && r.bulkCostPer1000Cents != null && (
+                    <p className="mt-2 rounded-lg bg-parchment px-3 py-1.5 text-xs text-stone">
+                      Bulk source: {r.bulkVendor} at {formatPrice(r.bulkCostPer1000Cents)}/1,000 seeds. Recommended packet:{" "}
+                      <span className="font-medium text-moss-600">{r.recommendedPacketSeeds} seeds</span>{" "}
+                      (seed cost {formatPrice(Math.round((r.bulkCostPer1000Cents * r.recommendedPacketSeeds) / 1000))}/packet).
+                    </p>
+                  )}
                 </div>
 
                 {!isApplied && (

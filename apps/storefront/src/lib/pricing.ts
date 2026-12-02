@@ -1,5 +1,6 @@
 import { db, sql } from "@wayland/db";
 import { computeMargin, PACKAGING_CENTS, STRIPE_PCT, STRIPE_FIXED_CENTS } from "./economics";
+import { getBulkCostByProduct } from "./bulk-cost";
 
 /**
  * Pricing intelligence. Turns sales history + unit cost into concrete price-raise
@@ -62,6 +63,10 @@ export type PricingSuggestion = {
   // Projected monthly profit change if 30-day volume holds. If cost is unknown we
   // fall back to the revenue delta (still a useful floor on the upside).
   monthlyUpsideCents: number;
+  // Bulk sourcing context (null when no bulk source matched this variety).
+  bulkCostPer1000Cents: number | null;
+  recommendedPacketSeeds: number | null;
+  bulkVendor: string | null;
 };
 
 export async function getPricingSuggestions(): Promise<{
@@ -89,6 +94,7 @@ export async function getPricingSuggestions(): Promise<{
     id: string; name: string; slug: string; price: number; cost_cents: number | null; units: number; units30d: number;
   }[];
 
+  const bulk = await getBulkCostByProduct();
   const suggestions: PricingSuggestion[] = [];
   let reviewed = 0;
 
@@ -157,6 +163,9 @@ export async function getPricingSuggestions(): Promise<{
       currentMarginCents: cost != null ? curM.marginCents : null,
       suggestedMarginCents: cost != null ? newM.marginCents : null,
       monthlyUpsideCents,
+      bulkCostPer1000Cents: bulk.get(r.id)?.costPer1000Cents ?? null,
+      recommendedPacketSeeds: bulk.get(r.id)?.recommendedSeeds ?? null,
+      bulkVendor: bulk.get(r.id)?.vendorName ?? null,
     });
   }
 

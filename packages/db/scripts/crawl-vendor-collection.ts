@@ -429,10 +429,17 @@ async function main() {
         cand.forEach((p) => freq.set(p, (freq.get(p) || 0) + 1));
         found = [...freq.entries()].filter(([, c]) => c >= 2).map(([p]) => p);
       } else {
-        // Shopify / SuiteCommerce: shallow path containing the crop keyword, not a nav/category path.
+        // Shopify / SuiteCommerce: shallow product paths, not a nav/category path.
+        // Normally a product slug must contain the crop keyword, but for a DEDICATED
+        // collection (the crop word is in the collection path, e.g. a herb or flower
+        // collection where slugs are variety names) take every product in it.
+        // In a dedicated collection, accept every product (slug need not carry the
+        // crop word), but still require it to be an actual product path (/products/x
+        // for Shopify) so nav/junk like "/" or "/.well-known/..." is excluded.
+        const dedicated = !!keyword && collectionPath.includes(keyword);
         found = (html.match(/href=["']([^"']+)["']/gi) || []).map((m) => m.replace(/href=["']|["']/gi, ""))
           .map(toPath)
-          .filter((p) => p && (!keyword || p.includes(keyword)) && !STOP.test(p) && p !== collectionPath && p.split("/").filter(Boolean).length <= 2 && !/gift-card/.test(p));
+          .filter((p) => p && (!keyword || p.includes(keyword) || (dedicated && p.includes("/products/"))) && !STOP.test(p) && p !== collectionPath && p.split("/").filter(Boolean).length <= 2 && !/gift-card/.test(p));
       }
       const before = paths.size;
       found.forEach((p) => paths.add(p));
