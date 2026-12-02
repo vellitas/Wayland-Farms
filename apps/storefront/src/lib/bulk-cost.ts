@@ -20,10 +20,20 @@ function normName(s: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
+// Species fallback: we and the vendors often carry different cultivars of the same
+// species, so exact-name matching misses them. Within a species, bulk seed cost is
+// similar, so the cheapest same-species bulk offering is a sound cost proxy.
+const SPECIES = ["ground cherry", "sweet pea", "hyacinth bean", "bells of ireland", "morning glory",
+  "basil", "cilantro", "coriander", "dill", "oregano", "thyme", "sage", "spearmint", "peppermint", "mint", "parsley", "rosemary", "lavender", "fennel", "chamomile", "stevia", "cumin", "anise", "marjoram", "tarragon", "chive", "catnip", "borage",
+  "marigold", "zinnia", "sunflower", "cosmos", "nasturtium", "poppy", "calendula", "aster", "celosia", "amaranth", "columbine", "pansy", "viola", "milkweed", "castor", "cockscomb", "pincushion", "blazingstar", "primrose", "hollyhock", "snapdragon", "salvia", "gomphrena", "drumstick",
+  "cucumber", "celeriac", "celery", "carrot", "corn", "squash", "eggplant", "watermelon", "melon", "arugula", "lettuce", "kale", "radish", "beet", "spinach", "broccoli", "cabbage", "onion", "okra", "pumpkin", "gourd", "tomatillo", "bean", "pea"];
+function speciesOf(s: string): string | null { const n = s.toLowerCase(); for (const sp of SPECIES) if (new RegExp(`\\b${sp}\\b`).test(n)) return sp; return null; }
+
 export type BulkCost = {
   costPer1000Cents: number;
   vendorName: string;
   recommendedSeeds: number;
+  matchType: "exact" | "species";
 };
 
 export async function getBulkCostByProduct(): Promise<Map<string, BulkCost>> {
@@ -43,21 +53,26 @@ export async function getBulkCostByProduct(): Promise<Map<string, BulkCost>> {
   };
 
   const byKey = new Map<string, { c: number; v: string }>();
+  const bySpecies = new Map<string, { c: number; v: string }>();
   for (const o of offs) {
     const c = cost1000(o);
     if (c == null) continue;
     const k = normName(o.variety);
     const cur = byKey.get(k);
     if (!cur || c < cur.c) byKey.set(k, { c, v: o.vendor });
+    const sp = speciesOf(o.variety);
+    if (sp) { const s = bySpecies.get(sp); if (!s || c < s.c) bySpecies.set(sp, { c, v: o.vendor }); }
   }
 
   const map = new Map<string, BulkCost>();
   for (const p of prods) {
-    const hit = byKey.get(normName(p.name));
+    let hit = byKey.get(normName(p.name));
+    let matchType: "exact" | "species" = "exact";
+    if (!hit) { const sp = speciesOf(p.name); const s = sp ? bySpecies.get(sp) : undefined; if (s) { hit = s; matchType = "species"; } }
     if (!hit) continue;
     const rec = recommendedPacketSeeds(hit.c);
     if (rec == null) continue;
-    map.set(p.id, { costPer1000Cents: hit.c, vendorName: hit.v, recommendedSeeds: rec });
+    map.set(p.id, { costPer1000Cents: hit.c, vendorName: hit.v, recommendedSeeds: rec, matchType });
   }
   return map;
 }

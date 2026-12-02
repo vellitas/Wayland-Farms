@@ -67,6 +67,7 @@ export type PricingSuggestion = {
   bulkCostPer1000Cents: number | null;
   recommendedPacketSeeds: number | null;
   bulkVendor: string | null;
+  bulkMatchType: "exact" | "species" | null;
 };
 
 export async function getPricingSuggestions(): Promise<{
@@ -166,6 +167,7 @@ export async function getPricingSuggestions(): Promise<{
       bulkCostPer1000Cents: bulk.get(r.id)?.costPer1000Cents ?? null,
       recommendedPacketSeeds: bulk.get(r.id)?.recommendedSeeds ?? null,
       bulkVendor: bulk.get(r.id)?.vendorName ?? null,
+      bulkMatchType: bulk.get(r.id)?.matchType ?? null,
     });
   }
 
