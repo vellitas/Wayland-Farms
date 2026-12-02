@@ -1,5 +1,5 @@
 import { db, sql } from "@wayland/db";
-import { normalizeSeedCount, costPer1000Cents } from "./sourcing-math";
+import { normalizeSeedCount, costPer1000Cents, speciesOf } from "./sourcing-math";
 
 /**
  * Buy-plan optimizer. From restock needs (low/out of stock with real demand or a
@@ -37,10 +37,28 @@ export type VendorOrder = {
   gapCents: number; // how much more to reach free shipping (0 if met or no threshold)
 };
 
+// Closest same-species bulk offering for a product with no exact match: a one-click
+// linking suggestion. Not auto-used for ordering (it may be a different cultivar).
+export type SpeciesSuggestion = {
+  offeringId: string;
+  vendorName: string;
+  variety: string;
+  packLabel: string | null;
+  costPer1000Cents: number | null;
+};
+
+export type UnsourcedItem = {
+  productId: string;
+  productName: string;
+  stock: number;
+  demand: number;
+  suggestion: SpeciesSuggestion | null;
+};
+
 export type BuyPlan = {
   orders: VendorOrder[];
   totalCents: number;
-  unsourced: { productId: string; productName: string; stock: number; demand: number }[];
+  unsourced: UnsourcedItem[];
   candidates: number;
 };
 
@@ -84,13 +102,39 @@ export async function getBuyPlan(): Promise<BuyPlan> {
     else byProduct.set(o.product_id, [o]);
   }
 
+  // Cheapest same-species bulk offering (linked or not), for suggesting a source to
+  // link when no exact cultivar match exists.
+  const bySpecies = new Map<string, SpeciesSuggestion & { cost: number }>();
+  const allBulk = (await db.execute(sql`
+    select o.id, ven.name vendor_name, o.variety, o.pack_label, o.seed_count, o.weight_grams, o.seeds_per_gram, o.crop, o.price_cents
+    from vendor_offerings o join vendors ven on ven.id = o.vendor_id
+    where o.in_stock = true and o.untreated = true`)) as unknown as {
+    id: string; vendor_name: string; variety: string; pack_label: string | null;
+    seed_count: number | null; weight_grams: number | null; seeds_per_gram: number | null; crop: string | null; price_cents: number;
+  }[];
+  for (const o of allBulk) {
+    const seeds = normalizeSeedCount({ seedCount: o.seed_count, weightGrams: o.weight_grams, seedsPerGram: o.seeds_per_gram, crop: o.crop });
+    if (!seeds || seeds < MIN_BULK_SEEDS) continue;
+    const cost = costPer1000Cents(o.price_cents, seeds);
+    if (cost == null) continue;
+    const sp = speciesOf(o.variety);
+    if (!sp) continue;
+    const cur = bySpecies.get(sp);
+    if (!cur || cost < cur.cost) bySpecies.set(sp, { cost, offeringId: o.id, vendorName: o.vendor_name, variety: o.variety, packLabel: o.pack_label, costPer1000Cents: cost });
+  }
+
   const orders = new Map<string, VendorOrder>();
   const unsourced: BuyPlan["unsourced"] = [];
 
   for (const c of candidates) {
     const opts = byProduct.get(c.id) ?? [];
     if (opts.length === 0) {
-      unsourced.push({ productId: c.id, productName: c.name, stock: c.stock, demand: c.demand });
+      const sp = speciesOf(c.name);
+      const s = sp ? bySpecies.get(sp) : undefined;
+      unsourced.push({
+        productId: c.id, productName: c.name, stock: c.stock, demand: c.demand,
+        suggestion: s ? { offeringId: s.offeringId, vendorName: s.vendorName, variety: s.variety, packLabel: s.packLabel, costPer1000Cents: s.costPer1000Cents } : null,
+      });
       continue;
     }
     // Best = lowest cost per 1,000 seeds, tiebreak by vendor preference.

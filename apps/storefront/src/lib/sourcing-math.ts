@@ -75,3 +75,26 @@ export function costPer1000Cents(priceCents: number, seedCount: number | null): 
   if (!seedCount || seedCount <= 0) return null;
   return Math.round((priceCents * 1000) / seedCount);
 }
+
+// Species keywords for same-species cost proxies and suggestions. Within a species
+// bulk seed cost is similar, so the cheapest same-species offering is a sound guide
+// even when no vendor carries our exact cultivar. Longer/multi-word first.
+export const SEED_SPECIES = [
+  "ground cherry", "sweet pea", "hyacinth bean", "bells of ireland", "morning glory", "asian greens",
+  "pepper", "tomato", "basil", "cilantro", "coriander", "dill", "oregano", "thyme", "sage", "spearmint",
+  "peppermint", "mint", "parsley", "rosemary", "lavender", "fennel", "chamomile", "stevia", "cumin", "anise",
+  "marjoram", "tarragon", "chive", "catnip", "borage",
+  "marigold", "zinnia", "sunflower", "cosmos", "nasturtium", "poppy", "calendula", "aster", "celosia",
+  "amaranth", "columbine", "pansy", "viola", "milkweed", "castor", "cockscomb", "pincushion", "blazingstar",
+  "primrose", "hollyhock", "snapdragon", "salvia", "gomphrena", "drumstick",
+  "cucumber", "celeriac", "celery", "carrot", "corn", "squash", "eggplant", "watermelon", "melon", "arugula",
+  "lettuce", "kale", "radish", "beet", "spinach", "broccoli", "cabbage", "onion", "okra", "pumpkin", "gourd",
+  "tomatillo", "bean", "pea",
+];
+
+/** The species keyword a name belongs to (for cost proxies / suggestions), or null. */
+export function speciesOf(name: string): string | null {
+  const n = name.toLowerCase();
+  for (const sp of SEED_SPECIES) if (new RegExp(`\\b${sp}\\b`).test(n)) return sp;
+  return null;
+}

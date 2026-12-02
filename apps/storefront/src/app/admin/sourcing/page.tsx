@@ -3,6 +3,7 @@ import { getVendors, getOfferings, getProductsLite, getOfferingProposals } from 
 import { getBuyPlan, type BuyPlan } from "@/lib/buy-plan";
 import { formatPrice } from "@/lib/format";
 import { SourcingManager } from "./sourcing-manager";
+import { UnsourcedSuggestions } from "./unsourced-suggestions";
 
 export const dynamic = "force-dynamic";
 
@@ -93,15 +94,8 @@ function BuyPlanSection({ plan }: { plan: BuyPlan }) {
           {plan.unsourced.length > 0 && (
             <div className="rounded-lg border border-ochre/40 bg-ochre/10 p-4">
               <p className="text-sm font-medium text-ink">{plan.unsourced.length} variet{plan.unsourced.length === 1 ? "y needs" : "ies need"} a bulk source</p>
-              <p className="mt-1 text-xs text-stone">Low on stock with demand, but no linked bulk untreated offering. Add or link one below.</p>
-              <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                {plan.unsourced.slice(0, 20).map((u) => (
-                  <li key={u.productId}>
-                    <Link href={`/admin/products/${u.productId}/edit`} className="text-moss hover:underline">{u.productName}</Link>
-                    <span className="text-xs text-stone"> ({u.stock === 0 ? "out" : `${u.stock}`}, {u.demand} sold)</span>
-                  </li>
-                ))}
-              </ul>
+              <p className="mt-1 text-xs text-stone">Low on stock with demand, but no exact bulk untreated match. Each shows the closest same-species bulk option; click Link to source it from that offering (a different cultivar, so your call).</p>
+              <UnsourcedSuggestions items={plan.unsourced.slice(0, 30)} />
             </div>
           )}
         </div>
