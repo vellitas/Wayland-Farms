@@ -199,6 +199,9 @@ export async function refundOrderLabel(orderId: string): Promise<{ ok: boolean; 
     columns: { trackingNumber: true, shippingLabelService: true, staffNote: true },
   });
   if (!order?.trackingNumber) return { ok: false, error: "No label tracking number to refund." };
+  if (/first/i.test(order.shippingLabelService ?? "")) {
+    return { ok: false, error: "First-Class Mail postage is non-refundable (USPS policy). The label stays valid, print and ship it." };
+  }
   const carrier = /ups/i.test(order.shippingLabelService ?? "") ? "UPS" : "USPS";
   const res = await refundLabel(order.trackingNumber, carrier);
   if ("error" in res) return { ok: false, error: res.error };

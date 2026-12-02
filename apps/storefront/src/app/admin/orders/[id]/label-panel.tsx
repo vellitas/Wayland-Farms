@@ -30,6 +30,9 @@ export function LabelPanel({
   const [envelope, setEnvelope] = useState("Flat"); // Flat (large envelope) | Letter
 
   const untracked = /no tracking|first.?class|stamp/i.test(customerMethod ?? "") || (paidCents > 0 && paidCents < 400);
+  // First-Class Mail postage is non-refundable (USPS policy); only tracked labels can be voided.
+  const isFirstClass = /first/i.test(labelService ?? "");
+  const refundable = Boolean(labelUrl) && Boolean(tracking) && !isFirstClass;
   const working = pending || busy !== null;
   const weightOz = weight.trim() ? parseFloat(weight) : undefined;
 
@@ -72,17 +75,20 @@ export function LabelPanel({
       {hasLabel ? (
         <div className="mt-3 space-y-2 text-sm">
           {labelService && <p className="text-stone">Shipped via <span className="font-medium text-ink">{labelService}</span></p>}
-          {tracking && <p className="text-stone">Tracking: <span className="font-medium text-ink">{tracking}</span></p>}
+          {tracking && <p className="text-stone">{isFirstClass ? "Routing barcode" : "Tracking"}: <span className="font-medium text-ink">{tracking}</span></p>}
           <div className="flex flex-wrap gap-3 pt-1">
             {labelUrl && (
               <a href={labelUrl} target="_blank" rel="noreferrer" className="inline-block rounded-full bg-forest px-5 py-2 font-medium text-cream hover:bg-ink">View / print label</a>
             )}
-            {tracking && (
+            {refundable && (
               <button onClick={() => run("refund", () => refundOrderLabel(orderId))} disabled={working} className="rounded-full border border-clay px-5 py-2 font-medium text-clay transition hover:bg-clay hover:text-cream disabled:opacity-50">
                 {busy === "refund" ? "Refunding…" : "Refund / void label"}
               </button>
             )}
           </div>
+          {labelUrl && isFirstClass && (
+            <p className="text-xs text-stone">First-Class Mail postage is non-refundable (USPS policy), so this label can&rsquo;t be voided. The postage stays valid, just print and ship.</p>
+          )}
         </div>
       ) : (
         <div className="mt-3 space-y-3">
