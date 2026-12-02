@@ -43,12 +43,21 @@ export default async function SourcingPage() {
 }
 
 function BuyPlanSection({ plan }: { plan: BuyPlan }) {
+  const items = plan.orders.flatMap((o) => o.items);
+  const exactCount = items.filter((i) => i.exact).length;
+  const proxyCount = items.length - exactCount;
   return (
     <section className="rounded-xl border border-moss/40 bg-moss/5 p-5">
       <div className="flex items-center justify-between">
         <h2 className="font-medium text-forest">Buy plan</h2>
         {plan.totalCents > 0 && <span className="text-sm text-stone">Estimated total <strong className="text-ink">{formatPrice(plan.totalCents)}</strong></span>}
       </div>
+      {items.length > 0 && (
+        <p className="mt-1 text-xs text-stone">
+          <span className="font-medium text-moss-600">{exactCount} exact</span> (order as shown)
+          {proxyCount > 0 && <> · <span className="font-medium text-ink">{proxyCount} proxy</span> (same species, different cultivar — confirm the exact variety at the vendor before ordering)</>}
+        </p>
+      )}
 
       {plan.candidates === 0 ? (
         <p className="mt-2 text-sm text-stone">Nothing needs restocking right now. Varieties that run low with real demand will show up here with the best bulk source to reorder. 🌱</p>
@@ -76,10 +85,18 @@ function BuyPlanSection({ plan }: { plan: BuyPlan }) {
               <table className="mt-3 w-full text-sm">
                 <tbody>
                   {o.items.map((it) => (
-                    <tr key={it.offeringId} className="border-t border-sand/60">
+                    <tr key={it.offeringId} className={`border-t border-sand/60 ${it.exact ? "" : "bg-ochre/5"}`}>
                       <td className="py-1.5">
-                        <Link href={`/admin/products/${it.productId}/edit`} className="text-forest hover:text-moss">{it.productName}</Link>
-                        <span className="ml-2 text-xs text-stone">{it.stock === 0 ? "out" : `${it.stock} left`} · {it.demand} sold{it.waitlist > 0 ? ` · ${it.waitlist} waiting` : ""}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link href={`/admin/products/${it.productId}/edit`} className="text-forest hover:text-moss">{it.productName}</Link>
+                          {it.exact ? (
+                            <span className="rounded-full bg-moss/15 px-2 py-0.5 text-xs font-medium text-moss-600">exact ✓</span>
+                          ) : (
+                            <span className="rounded-full bg-ochre/25 px-2 py-0.5 text-xs font-medium text-ink" title="Same-species proxy: confirm the exact variety at this vendor before ordering">proxy</span>
+                          )}
+                          <span className="text-xs text-stone">{it.stock === 0 ? "out" : `${it.stock} left`} · {it.demand} sold{it.waitlist > 0 ? ` · ${it.waitlist} waiting` : ""}</span>
+                        </div>
+                        {!it.exact && <p className="text-xs text-stone">vendor sells: {it.offeringVariety} — confirm the exact variety before ordering</p>}
                       </td>
                       <td className="py-1.5 text-right text-stone">{it.packLabel ?? `${it.seedCount ?? "?"} seeds`}</td>
                       <td className="py-1.5 pl-4 text-right">{formatPrice(it.priceCents)}</td>

@@ -96,6 +96,22 @@ export const SEED_SPECIES = [
 // treated as a seed source.
 const SUPPLY = /\b(trellis|support|stake|net|netting|row ?cover|cover|fertiliz|inoculant|marker|label|kit|cage|clip|twine|mulch|plant ?food|tool|tapener|tapetool|tape|tie|book|gift ?card|apparel|sticker|magnet|trap|lure|beetle|spray|repellent|bait|fungicide|pesticide|insecticide|soap|oil|hoop|dome|tray|\bpot\b|\bpots\b|\bmat\b|scoop|sieve|wire|clamp|hook|stand|cane|frame|grow ?bag|planter)\b/i;
 
+// Normalized, token-sorted key for a variety/product name, so "Corn Black Aztec"
+// and "Black Aztec Corn Seeds" compare equal (same basis used when linking).
+function varietyKey(s: string): string {
+  return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\b(pepper|peppers|tomato|tomatoes|chile|chili|chilli|seeds?|organic|f1|hybrid|op|hot|sweet|the|a|mix)\b/g, " ")
+    .replace(/\s+/g, " ").trim().split(" ").filter(Boolean).sort().join(" ");
+}
+
+/** True when an offering's variety is the SAME cultivar as a product (exact match),
+ *  vs a same-species proxy. */
+export function sameVariety(offeringVariety: string, productName: string): boolean {
+  const a = varietyKey(offeringVariety), b = varietyKey(productName);
+  return a.length > 0 && a === b;
+}
+
 /** The species keyword a name belongs to (for cost proxies / suggestions), or null.
  *  Guards against look-alikes: supplies, and "corn salad" (mache, not maize). Primary
  *  crops (tomato, pepper) win so a variety name that merely contains another species

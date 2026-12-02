@@ -1,5 +1,5 @@
 import { db, sql } from "@wayland/db";
-import { normalizeSeedCount, costPer1000Cents, speciesOf } from "./sourcing-math";
+import { normalizeSeedCount, costPer1000Cents, speciesOf, sameVariety } from "./sourcing-math";
 
 /**
  * Buy-plan optimizer. From restock needs (low/out of stock with real demand or a
@@ -25,6 +25,8 @@ export type BuyItem = {
   seedCount: number | null;
   priceCents: number;
   costPer1000Cents: number | null;
+  offeringVariety: string;
+  exact: boolean; // false = same-species proxy (confirm the variety before ordering)
 };
 
 export type VendorOrder = {
@@ -82,12 +84,12 @@ export async function getBuyPlan(): Promise<BuyPlan> {
 
   const offerings = (await db.execute(sql`
     select o.id, o.product_id, o.vendor_id, ven.name vendor_name, ven.preference_rank,
-      ven.free_ship_threshold_cents, o.pack_label, o.seed_count, o.weight_grams, o.seeds_per_gram,
+      ven.free_ship_threshold_cents, o.variety, o.pack_label, o.seed_count, o.weight_grams, o.seeds_per_gram,
       o.crop, o.price_cents, o.untreated, o.in_stock
     from vendor_offerings o join vendors ven on ven.id = o.vendor_id
     where o.product_id is not null and o.in_stock = true and o.untreated = true`)) as unknown as {
     id: string; product_id: string; vendor_id: string; vendor_name: string; preference_rank: number;
-    free_ship_threshold_cents: number | null; pack_label: string | null; seed_count: number | null;
+    free_ship_threshold_cents: number | null; variety: string; pack_label: string | null; seed_count: number | null;
     weight_grams: number | null; seeds_per_gram: number | null; crop: string | null; price_cents: number;
     untreated: boolean; in_stock: boolean;
   }[];
@@ -151,6 +153,7 @@ export async function getBuyPlan(): Promise<BuyPlan> {
       productId: c.id, productName: c.name, stock: c.stock, demand: c.demand, waitlist: c.waitlist,
       offeringId: o.id, vendorName: o.vendor_name, packLabel: o.pack_label, seedCount: best.seeds,
       priceCents: o.price_cents, costPer1000Cents: best.per1000,
+      offeringVariety: o.variety, exact: sameVariety(o.variety, c.name),
     };
     const existing = orders.get(o.vendor_id);
     if (existing) { existing.items.push(item); existing.subtotalCents += o.price_cents; }
