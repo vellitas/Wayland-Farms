@@ -71,6 +71,39 @@ async function get(url: string): Promise<string> {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** WooCommerce variable products embed every size + price + stock in a JSON
+ *  attribute. Parse it directly (accurate, no AI, no proxy). Returns null if the
+ *  page isn't a WooCommerce variable product. */
+function parseWooVariations(html: string): Record<string, string | boolean>[] | null {
+  const dv = html.match(/data-product_variations=(['"])([\s\S]*?)\1/);
+  if (!dv || !dv[2] || dv[2].trim() === "false") return null;
+  let variations: { attributes?: Record<string, unknown>; display_price?: number; display_regular_price?: number; is_in_stock?: boolean }[];
+  try {
+    variations = JSON.parse(dv[2].replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"));
+  } catch { return null; }
+  if (!Array.isArray(variations) || !variations.length) return null;
+  const title = (html.match(/<h1[^>]*product_title[^>]*>([^<]+)<\/h1>/i) || html.match(/property=["']og:title["'][^>]*content=["']([^"']+)["']/i) || [])[1] || "";
+  const variety = title.replace(/\s*[|–—-]\s*[^|–—-]*$/, "").trim() || title.trim();
+  const frac = (s: string) => (s.includes("/") ? (() => { const [a, b] = s.split("/").map(Number); return b ? a / b : NaN; })() : parseFloat(s));
+  const out = variations.map((v) => {
+    const attrs = Object.values(v.attributes || {}).map((x) => String(x));
+    const size = attrs.find((a) => /seed|oz|lb|gram|\bg\b|\bpk\b|\d/i.test(a)) || "";
+    const organic = attrs.some((a) => /organic/i.test(a));
+    const sc = (size.match(/([\d,]+)\s*seed/i) || [])[1];
+    let weightGrams = "";
+    const oz = size.match(/([\d.\/]+)\s*oz/i), lb = size.match(/([\d.\/]+)\s*lb/i), g = size.match(/([\d.]+)\s*g\b/i);
+    if (oz) weightGrams = String(frac(oz[1]) * 28.35);
+    else if (lb) weightGrams = String(frac(lb[1]) * 453.6);
+    else if (g) weightGrams = String(parseFloat(g[1]));
+    return {
+      variety, packLabel: size, seedCount: sc ? sc.replace(/,/g, "") : "", weightGrams, seedsPerGram: "",
+      price: String(v.display_price ?? v.display_regular_price ?? ""),
+      treated: false, organic, inStock: Boolean(v.is_in_stock), note: "",
+    } as Record<string, string | boolean>;
+  }).filter((o) => o.packLabel && o.price && o.price !== "undefined");
+  return out.length ? out : null;
+}
+
 async function extract(vendorName: string, crop: string, pageText: string) {
   const resp = await client.messages.create({
     model: MODEL, max_tokens: 3000, thinking: { type: "adaptive" },
@@ -100,18 +133,32 @@ async function main() {
   const STOP = /\/(vegetables|fruit|flower|herb|collections?|categor|cart|account|wishlist|login|register|sign|blog|articles?|news|pages?|search|gift|events?|location|request|rewards?|policies|about|contact|catalog|scs)\b/i;
   // Product links: contain the crop keyword, not a nav/category path, shallow path (works
   // for Shopify /products/x-pepper and root-level /x-pepper alike).
+  const toPath = (h: string) => { try { return new URL(h, origin).pathname.toLowerCase(); } catch { return ""; } };
   const paths = new Set<string>();
+  let woo = false; // WooCommerce (different product-link + pagination style)
   for (let page = 1; page <= maxPages; page++) {
-    const html = await get(`${collectionUrl}${collectionUrl.includes("?") ? "&" : "?"}page=${page}`);
+    const pageUrl = page === 1 ? collectionUrl
+      : woo ? `${collectionUrl.replace(/\/?$/, "/")}page/${page}/`
+      : `${collectionUrl}${collectionUrl.includes("?") ? "&" : "?"}page=${page}`;
+    const html = await get(pageUrl);
     if (!html) break;
-    const hrefs = (html.match(/href=["']([^"']+)["']/gi) || []).map((m) => m.replace(/href=["']|["']/gi, ""));
-    const found = hrefs
-      .map((h) => { try { return new URL(h, origin).pathname.toLowerCase(); } catch { return ""; } })
-      .filter((p) => p && (!keyword || p.includes(keyword)) && !STOP.test(p) && p !== collectionPath && p.split("/").filter(Boolean).length <= 2 && !/gift-card/.test(p));
+    if (page === 1) woo = /woocommerce-loop-product__link/i.test(html);
+    let found: string[];
+    if (woo) {
+      // WooCommerce: product links carry the loop-product class (slug may not contain the crop word).
+      found = (html.match(/<a\b[^>]*woocommerce-loop-product__link[^>]*>/gi) || [])
+        .map((a) => (a.match(/href=["']([^"']+)["']/) || [])[1] || "")
+        .map(toPath).filter(Boolean);
+    } else {
+      // Shopify / SuiteCommerce: shallow path containing the crop keyword, not a nav/category path.
+      found = (html.match(/href=["']([^"']+)["']/gi) || []).map((m) => m.replace(/href=["']|["']/gi, ""))
+        .map(toPath)
+        .filter((p) => p && (!keyword || p.includes(keyword)) && !STOP.test(p) && p !== collectionPath && p.split("/").filter(Boolean).length <= 2 && !/gift-card/.test(p));
+    }
     const before = paths.size;
     found.forEach((p) => paths.add(p));
     await sleep(delayMs);
-    if (paths.size === before) break; // no new products: last page (or vendor ignores ?page)
+    if (paths.size === before) break; // no new products: last page
   }
   const list = [...paths];
   console.log(`Found ${list.length} ${crop} products in ${vendorName}. Crawling (rate-limited ${delayMs}ms)...`);
@@ -123,10 +170,11 @@ async function main() {
       const ex = await db.query.vendorOfferings.findFirst({ where: and(eq(schema.vendorOfferings.vendorId, vendor.id), eq(schema.vendorOfferings.url, productUrl)), columns: { id: true } });
       if (ex) { skippedExisting++; continue; } // already captured, don't re-fetch
     }
-    const text = htmlToText(await get(productUrl));
-    if (text.length < 200) { failed++; await sleep(delayMs); continue; }
+    const html = await get(productUrl);
+    if (html.length < 500) { failed++; await sleep(delayMs); continue; }
     try {
-      const offs = await extract(vendorName, crop, text);
+      // WooCommerce variable products: parse the embedded JSON directly; otherwise ask Claude.
+      const offs = parseWooVariations(html) ?? await extract(vendorName, crop, htmlToText(html));
       for (const o of offs) {
         const variety = String(o.variety || "").trim();
         const packLabel = String(o.packLabel || "").trim();
