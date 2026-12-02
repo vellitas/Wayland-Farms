@@ -5,7 +5,7 @@ import type { OfferingRow } from "@/lib/sourcing";
 import { normalizeSeedCount, costPer1000Cents, parsePack, PACKET_MAX_SEEDS } from "@/lib/sourcing-math";
 import { formatPrice } from "@/lib/format";
 import type { ProposalRow } from "@/lib/sourcing";
-import { addVendorOffering, deleteVendorOffering, setOfferingStock, linkOffering, importOfferingsDraft, addVendorOfferingsBatch, acceptOfferingProposal, dismissOfferingProposal, type OfferingInput } from "../actions";
+import { addVendorOffering, deleteVendorOffering, setOfferingStock, linkOffering, importOfferingsDraft, addVendorOfferingsBatch, acceptOfferingProposal, dismissOfferingProposal, createVendor, type OfferingInput, type VendorInput } from "../actions";
 
 type Vendor = { id: string; name: string; sellsByWeight: boolean; freeShipThresholdCents: number | null; notes: string | null };
 type Product = { id: string; name: string };
@@ -93,9 +93,14 @@ export function SourcingManager({ vendors, products, offerings, proposals }: { v
   const [resetKey, setResetKey] = useState(0);
   const add = () =>
     start(async () => {
-      setErr(null); setBusy("add");
+      setErr(null);
+      if (!form.vendorId) { setErr("Pick a vendor."); return; }
+      if (!form.variety.trim()) { setErr("Enter a variety (for example, Jalapeno)."); return; }
+      if (!(parseFloat(form.price) > 0)) { setErr("Enter a price."); return; }
+      setBusy("add");
       try {
-        await addVendorOffering(form);
+        const res = await addVendorOffering(form);
+        if (!res.ok) { setErr(res.error ?? "Could not add the offering."); return; }
         setForm((f) => ({ ...EMPTY, vendorId: f.vendorId, crop: f.crop }));
         setResetKey((k) => k + 1);
       } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
@@ -106,6 +111,23 @@ export function SourcingManager({ vendors, products, offerings, proposals }: { v
 
   const link = (o: OfferingRow, productId: string) =>
     start(async () => { setBusy(o.id); try { await linkOffering(o.id, productId); } finally { setBusy(null); } });
+
+  // --- add vendor ---
+  const VENDOR_EMPTY: VendorInput = { name: "", url: "", freeShip: "", preferenceRank: "", notes: "" };
+  const [showVendor, setShowVendor] = useState(false);
+  const [vendorForm, setVendorForm] = useState<VendorInput>(VENDOR_EMPTY);
+  const setV = <K extends keyof VendorInput>(k: K, v: string) => setVendorForm((f) => ({ ...f, [k]: v }));
+  const addVendor = () =>
+    start(async () => {
+      setErr(null);
+      if (!vendorForm.name.trim()) { setErr("Enter a vendor name."); return; }
+      setBusy("vendor");
+      try {
+        const res = await createVendor(vendorForm);
+        if (!res.ok) { setErr(res.error ?? "Could not add the vendor."); return; }
+        setVendorForm(VENDOR_EMPTY); setShowVendor(false);
+      } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
+    });
 
   const acceptProposal = (p: ProposalRow) =>
     start(async () => { setBusy(p.id); try { await acceptOfferingProposal(p.id); } finally { setBusy(null); } });
@@ -148,6 +170,45 @@ export function SourcingManager({ vendors, products, offerings, proposals }: { v
       <datalist id="wf-products">
         {products.map((p) => <option key={p.id} value={p.name} />)}
       </datalist>
+
+      {/* Vendors: add a new source */}
+      <section className="rounded-xl border border-sand bg-white p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-medium text-forest">Vendors ({vendors.length})</h2>
+          <button onClick={() => setShowVendor((s) => !s)} className="text-sm font-medium text-moss-600 hover:underline">
+            {showVendor ? "Cancel" : "+ Add a vendor"}
+          </button>
+        </div>
+        {showVendor && (
+          <div className="mt-3 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="lg:col-span-2">
+                <label className={lbl}>Name</label>
+                <input value={vendorForm.name} onChange={(e) => setV("name", e.target.value)} placeholder="e.g. Fedco Seeds" className={input} />
+              </div>
+              <div>
+                <label className={lbl}>Free-ship over ($)</label>
+                <input type="number" value={vendorForm.freeShip} onChange={(e) => setV("freeShip", e.target.value)} placeholder="optional" className={input} />
+              </div>
+              <div>
+                <label className={lbl}>Preference rank</label>
+                <input type="number" value={vendorForm.preferenceRank} onChange={(e) => setV("preferenceRank", e.target.value)} placeholder="100 (lower = preferred)" className={input} />
+              </div>
+              <div className="lg:col-span-3">
+                <label className={lbl}>Website URL</label>
+                <input value={vendorForm.url} onChange={(e) => setV("url", e.target.value)} placeholder="https://" className={input} />
+              </div>
+              <div className="lg:col-span-1">
+                <label className={lbl}>Notes</label>
+                <input value={vendorForm.notes} onChange={(e) => setV("notes", e.target.value)} placeholder="optional" className={input} />
+              </div>
+            </div>
+            <button onClick={addVendor} disabled={working} className="rounded-full bg-moss px-5 py-2 text-sm font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50">
+              {busy === "vendor" ? "Adding…" : "Add vendor"}
+            </button>
+          </div>
+        )}
+      </section>
 
       {/* Monthly refresh: proposed updates to review */}
       {proposals.length > 0 && (

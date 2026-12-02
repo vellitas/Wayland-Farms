@@ -717,10 +717,34 @@ function offeringValues(data: OfferingInput) {
   };
 }
 
-export async function addVendorOffering(data: OfferingInput): Promise<void> {
+export async function addVendorOffering(data: OfferingInput): Promise<{ ok: boolean; error?: string }> {
   await requireAdmin();
-  await db.insert(schema.vendorOfferings).values(offeringValues(data));
+  let values;
+  try {
+    values = offeringValues(data); // throws with a friendly message on missing vendor/variety/price
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+  await db.insert(schema.vendorOfferings).values(values);
   revalidatePath("/admin/sourcing");
+  return { ok: true };
+}
+
+export type VendorInput = { name: string; url: string; freeShip: string; preferenceRank: string; notes: string };
+
+/** Add a new vendor (source). */
+export async function createVendor(input: VendorInput): Promise<{ ok: boolean; error?: string }> {
+  await requireAdmin();
+  if (!input.name.trim()) return { ok: false, error: "Enter a vendor name." };
+  await db.insert(schema.vendors).values({
+    name: input.name.trim(),
+    url: input.url.trim() || null,
+    freeShipThresholdCents: input.freeShip.trim() ? Math.round((parseFloat(input.freeShip) || 0) * 100) : null,
+    preferenceRank: input.preferenceRank.trim() ? parseInt(input.preferenceRank, 10) || 100 : 100,
+    notes: input.notes.trim() || null,
+  });
+  revalidatePath("/admin/sourcing");
+  return { ok: true };
 }
 
 export async function updateVendorOffering(id: string, data: OfferingInput): Promise<void> {
