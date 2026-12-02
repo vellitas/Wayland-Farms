@@ -151,9 +151,10 @@ function shopifyOfferings(prod: Record<string, unknown>): Record<string, string 
   // (and a leading "BULK") off the variety name.
   const titleSize = (title.match(/(\d+(?:\.\d+)?|\d+\/\d+)\s*(lb|oz|grams?|g)\b\.?/i) || [])[0];
   const variety = title
-    .replace(/\s*[-–—]\s*\d[\d.\/]*\s*(lb|oz|grams?|g)\b\.?\s*$/i, "")
-    .replace(/^\s*bulk\b[\s:-]*/i, "")
-    .replace(/\s+seeds?$/i, "").trim() || title;
+    .replace(/^\s*bulk\b[\s:-]*/i, "")                                   // leading "BULK"
+    .replace(/[-–—]?\s*(\d+(?:\.\d+)?|\d+\/\d+)\s*(lb|oz|grams?|g)\b\.?/ig, "") // size tokens anywhere
+    .replace(/\s+seeds?\b/ig, " ")                                       // the word "seeds"
+    .replace(/\s*[-–—]\s*$/,"").replace(/\s+/g, " ").trim() || title;
   const tags = Array.isArray(prod.tags) ? (prod.tags as string[]).join(" ") : String(prod.tags || "");
   const hay = `${title} ${tags}`;
   const organic = /organic/i.test(hay);
