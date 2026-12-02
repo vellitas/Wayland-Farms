@@ -73,10 +73,11 @@ async function extract(vendorName: string, crop: string, pageText: string) {
 }
 
 async function main() {
-  const [vendorName, collectionUrl, crop = "", delayStr, maxStr] = process.argv.slice(2);
-  if (!vendorName || !collectionUrl) throw new Error('Usage: "Vendor Name" <collectionUrl> <crop> [delayMs] [maxPages]');
+  const [vendorName, collectionUrl, crop = "", delayStr, maxStr, skipStr] = process.argv.slice(2);
+  if (!vendorName || !collectionUrl) throw new Error('Usage: "Vendor Name" <collectionUrl> <crop> [delayMs] [maxPages] [skip]');
   const delayMs = Number(delayStr) || 2000;
   const maxPages = Number(maxStr) || 10;
+  const skipExisting = (skipStr ?? "").toLowerCase() === "skip"; // only fetch products we don't already have (cleanup re-crawl)
   const keyword = (crop || "").toLowerCase();
 
   const vendor = await db.query.vendors.findFirst({ where: eq(schema.vendors.name, vendorName), columns: { id: true } });
@@ -97,9 +98,14 @@ async function main() {
   const list = [...handles];
   console.log(`Found ${list.length} ${crop} products in ${vendorName}. Crawling (rate-limited ${delayMs}ms)...`);
 
-  let added = 0, skipped = 0, failed = 0;
+  let added = 0, skipped = 0, failed = 0, skippedExisting = 0;
   for (const handle of list) {
-    const text = htmlToText(await get(`${origin}/products/${handle}`));
+    const productUrl = `${origin}/products/${handle}`;
+    if (skipExisting) {
+      const ex = await db.query.vendorOfferings.findFirst({ where: and(eq(schema.vendorOfferings.vendorId, vendor.id), eq(schema.vendorOfferings.url, productUrl)), columns: { id: true } });
+      if (ex) { skippedExisting++; continue; } // already captured, don't re-fetch
+    }
+    const text = htmlToText(await get(productUrl));
     if (text.length < 200) { failed++; await sleep(delayMs); continue; }
     try {
       const offs = await extract(vendorName, crop, text);
@@ -116,7 +122,7 @@ async function main() {
         const weightGrams = parseFloat(String(o.weightGrams));
         const seedsPerGram = parseFloat(String(o.seedsPerGram));
         const row = {
-          vendorId: vendor.id, variety, crop: crop || null, url: `${origin}/products/${handle}`, packLabel,
+          vendorId: vendor.id, variety, crop: crop || null, url: productUrl, packLabel,
           seedCount: Number.isFinite(seedCount) && seedCount > 0 ? seedCount : null,
           weightGrams: Number.isFinite(weightGrams) && weightGrams > 0 ? weightGrams : null,
           seedsPerGram: Number.isFinite(seedsPerGram) && seedsPerGram > 0 ? seedsPerGram : null,
@@ -132,7 +138,7 @@ async function main() {
     } catch (e) { failed++; console.log(`  ${handle}: FAILED ${(e as Error).message.slice(0, 60)}`); }
     await sleep(delayMs);
   }
-  console.log(`\nDone. ${added} new offerings added, ${skipped} skipped (no price), ${failed} pages failed.`);
+  console.log(`\nDone. ${added} new offerings added, ${skippedExisting} products already had data (skipped), ${skipped} skipped (no price), ${failed} pages failed.`);
 }
 
 main().then(() => process.exit(0)).catch((e) => { console.error("FAILED:", e.message); process.exit(1); });
