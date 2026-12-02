@@ -145,7 +145,15 @@ async function fetchShopifyProducts(collectionUrl: string, delayMs: number): Pro
  *  "100SD" = 100 seeds, "1M"/"5M"/"25M" = 1,000 / 5,000 / 25,000 seeds (M = mille). */
 function shopifyOfferings(prod: Record<string, unknown>): Record<string, string | boolean>[] {
   const title = String(prod.title || "").trim();
-  const variety = title.replace(/\s+seeds?$/i, "").trim() || title;
+  // Some stores (e.g. SanDia) sell single-variant products with the size baked
+  // into the TITLE ("BULK Anaheim Pepper Seeds - 1 oz.") instead of as a variant
+  // option. Pull that size out so weight-based normalization works, and clean it
+  // (and a leading "BULK") off the variety name.
+  const titleSize = (title.match(/(\d+(?:\.\d+)?|\d+\/\d+)\s*(lb|oz|grams?|g)\b\.?/i) || [])[0];
+  const variety = title
+    .replace(/\s*[-–—]\s*\d[\d.\/]*\s*(lb|oz|grams?|g)\b\.?\s*$/i, "")
+    .replace(/^\s*bulk\b[\s:-]*/i, "")
+    .replace(/\s+seeds?$/i, "").trim() || title;
   const tags = Array.isArray(prod.tags) ? (prod.tags as string[]).join(" ") : String(prod.tags || "");
   const hay = `${title} ${tags}`;
   const organic = /organic/i.test(hay);
@@ -154,7 +162,7 @@ function shopifyOfferings(prod: Record<string, unknown>): Record<string, string 
   const variants = (prod.variants as Record<string, unknown>[] | undefined) ?? [];
   return variants.map((v) => {
     const label = String(v.title || "").trim();
-    const packLabel = label === "Default Title" || !label ? "Each" : label;
+    const packLabel = label === "Default Title" || !label ? (titleSize ? titleSize.replace(/\.$/, "").trim() : "Each") : label;
     let seedCount = "", weightGrams = "";
     const sd = packLabel.match(/([\d,]+)\s*SD\b/i);
     const thou = packLabel.match(/([\d.]+)\s*M\b/i);
