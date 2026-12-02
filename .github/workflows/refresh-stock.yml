@@ -1,0 +1,30 @@
+name: Vendor stock refresh (daily)
+
+# Reads each vendor product page's structured availability and updates in/out of
+# stock on our offerings. Cheap (no AI), so it runs daily, important in restock
+# season when items come back in stock without notice. The monthly AI refresh
+# handles prices and new sizes.
+# Requires one repository secret: DATABASE_URL.
+on:
+  schedule:
+    - cron: "0 13 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  stock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Refresh vendor stock
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: pnpm --filter @wayland/db exec tsx scripts/refresh-stock.ts

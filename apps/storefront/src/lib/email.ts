@@ -100,6 +100,17 @@ export async function sendOrderConfirmation(o: EmailOrder) {
   await send(o.email, `Your Wayland Farms order ${o.orderNumber}`, html);
 }
 
+/** Alert the owner(s) the moment an order is placed. */
+export async function sendNewOrderAlert(to: string[], o: EmailOrder) {
+  const where = o.shippingName ? escapeHtml(o.shippingName) : escapeHtml(o.email);
+  const html = layout(
+    `New order ${o.orderNumber}`,
+    `<strong>${where}</strong> just placed an order for <strong>${formatPrice(o.totalCents)}</strong>.`,
+    itemsTable(o) + `<p style="margin-top:16px;"><a href="${SITE_URL}/admin/orders" style="color:#33563b;">Open in admin</a></p>`,
+  );
+  await send(to, `New order ${o.orderNumber} · ${formatPrice(o.totalCents)}`, html);
+}
+
 export async function sendWeeklyBriefing(args: {
   to: string[];
   revThisWeekCents: number;

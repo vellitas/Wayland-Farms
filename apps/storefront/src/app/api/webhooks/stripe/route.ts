@@ -1,7 +1,7 @@
 import type Stripe from "stripe";
 import { db, and, eq, isNull, schema, sql } from "@wayland/db";
 import { getStripe } from "@/lib/stripe";
-import { sendOrderConfirmation, sendCartRecovery } from "@/lib/email";
+import { sendOrderConfirmation, sendCartRecovery, sendNewOrderAlert } from "@/lib/email";
 import { displayStamp, makeDisplayNumber } from "@/lib/order-number";
 
 export const runtime = "nodejs";
@@ -198,7 +198,7 @@ async function fulfill(sessionId: string) {
   }
 
   // Branded order confirmation (no-op if email isn't configured).
-  await sendOrderConfirmation({
+  const emailOrder = {
     orderNumber: displayNumber,
     email,
     items: emailItems,
@@ -207,5 +207,10 @@ async function fulfill(sessionId: string) {
     taxCents: session.total_details?.amount_tax ?? 0,
     totalCents: session.amount_total ?? 0,
     shippingName: ship?.name ?? null,
-  });
+  };
+  await sendOrderConfirmation(emailOrder);
+
+  // Alert the owner(s) that an order came in.
+  const adminEmails = (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (adminEmails.length) await sendNewOrderAlert(adminEmails, emailOrder);
 }
