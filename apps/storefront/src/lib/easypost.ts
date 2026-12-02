@@ -107,7 +107,16 @@ async function createShipment(to: ToAddress, weightOz: number, predefinedPackage
     const res = await fetch("https://api.easypost.com/v2/shipments", {
       method: "POST",
       headers: { Authorization: authHeader(), "Content-Type": "application/json" },
-      body: JSON.stringify({ shipment: { to_address: { country: "US", ...to }, from_address: from, parcel } }),
+      body: JSON.stringify({
+        shipment: {
+          to_address: { country: "US", ...to },
+          from_address: from,
+          parcel,
+          // Force a standard 4x6 PDF so thermal printers (Rollo) print one clean
+          // label instead of tiling a 7x3 strip or full page across pages.
+          options: { label_format: "PDF", label_size: "4x6" },
+        },
+      }),
     });
     const shipment = await res.json();
     if (!res.ok) return { error: JSON.stringify(shipment).slice(0, 180) };
