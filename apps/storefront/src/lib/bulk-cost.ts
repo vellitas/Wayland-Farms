@@ -8,7 +8,13 @@ import { recommendedPacket, type PacketRec } from "./packet-policy";
  * the cheapest qualifying BULK offering (>= 500 seeds, untreated, in stock).
  */
 
-const SEEDS_PER_GRAM: Record<string, number> = { pepper: 130, tomato: 300, tomatillo: 600, eggplant: 250, herb: 500, basil: 600, flower: 300, lettuce: 800 };
+const SEEDS_PER_GRAM: Record<string, number> = {
+  pepper: 130, tomato: 300, tomatillo: 600, eggplant: 250, herb: 500, basil: 600, flower: 300, lettuce: 800,
+  bean: 3, pea: 3, "sweet pea": 8, "hyacinth bean": 1.5, corn: 4, squash: 7, pumpkin: 5, gourd: 5,
+  cucumber: 35, melon: 30, watermelon: 25, okra: 18, sunflower: 20, nasturtium: 7, castor: 2,
+  carrot: 800, onion: 250, beet: 55, radish: 90, celery: 2500, celeriac: 2500, arugula: 550,
+  spinach: 90, kale: 300, broccoli: 350, cabbage: 300,
+};
 const DEFAULT_SPG = 150;
 
 // Strip accents, punctuation, and crop/filler words so "Jalapeno Pepper" and a
@@ -54,7 +60,10 @@ export async function getBulkCostByProduct(): Promise<Map<string, BulkCost>> {
 
   const cost1000 = (o: typeof offs[number]): number | null => {
     let sc = o.seed_count ?? 0;
-    if (!sc && o.weight_grams && o.weight_grams > 0) sc = Math.round(o.weight_grams * (o.seeds_per_gram || SEEDS_PER_GRAM[o.crop ?? ""] || DEFAULT_SPG));
+    if (!sc && o.weight_grams && o.weight_grams > 0) {
+      const spg = o.seeds_per_gram || SEEDS_PER_GRAM[speciesOf(o.variety) ?? ""] || SEEDS_PER_GRAM[o.crop ?? ""] || DEFAULT_SPG;
+      sc = Math.round(o.weight_grams * spg);
+    }
     if (!sc || sc < 500) return null; // bulk only
     return Math.round((o.price_cents * 1000) / sc);
   };
