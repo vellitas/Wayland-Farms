@@ -26,9 +26,12 @@ export function LabelPanel({
   const [error, setError] = useState<string | null>(null);
   const [rates, setRates] = useState<ServiceRate[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [weight, setWeight] = useState(""); // oz; blank = use the item estimate
+  const [envelope, setEnvelope] = useState("Flat"); // Flat (large envelope) | Letter
 
   const untracked = /no tracking|first.?class|stamp/i.test(customerMethod ?? "") || (paidCents > 0 && paidCents < 400);
   const working = pending || busy !== null;
+  const weightOz = weight.trim() ? parseFloat(weight) : undefined;
 
   const run = (marker: string, fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
@@ -44,9 +47,12 @@ export function LabelPanel({
     start(async () => {
       setError(null); setBusy("rates");
       try {
-        const res = await getOrderRates(orderId);
+        const res = await getOrderRates(orderId, weightOz, envelope);
         if (!res.ok) setError(res.error ?? "Could not load rates.");
-        else setRates(res.services ?? []);
+        else {
+          setRates(res.services ?? []);
+          if (!weight.trim() && res.estimatedOz) setWeight(String(res.estimatedOz)); // prefill with the estimate
+        }
       } finally { setBusy(null); }
     });
 
@@ -86,14 +92,33 @@ export function LabelPanel({
                 ? "Buy the First-Class Mail label (printable 4x6, matches what the customer paid), or a tracked upgrade:"
                 : "Buy the tracked label the customer paid for, or choose another service:"}
             </p>
-            {rates === null ? (
-              <button onClick={loadRates} disabled={working} className="mt-2 rounded-full bg-moss px-5 py-2 text-sm font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50">
-                {busy === "rates" ? "Loading…" : "Load label options"}
+
+            {/* Weight + envelope: drive the rate from the real package, not an estimate. */}
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              <label className="text-xs font-medium uppercase tracking-wide text-stone">
+                Weight (oz)
+                <input
+                  type="number" step="0.1" min="0.1" value={weight} onChange={(e) => setWeight(e.target.value)}
+                  placeholder="est." className="mt-1 block w-24 rounded-lg border border-sand px-2 py-1.5 text-sm text-ink outline-none focus:border-moss"
+                />
+              </label>
+              <label className="text-xs font-medium uppercase tracking-wide text-stone">
+                Envelope
+                <select value={envelope} onChange={(e) => setEnvelope(e.target.value)} className="mt-1 block rounded-lg border border-sand px-2 py-1.5 text-sm text-ink outline-none focus:border-moss">
+                  <option value="Flat">Large envelope / flat</option>
+                  <option value="Letter">Letter (thin, under 3.5 oz)</option>
+                </select>
+              </label>
+              <button onClick={loadRates} disabled={working} className="rounded-full bg-moss px-5 py-2 text-sm font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50">
+                {busy === "rates" ? "Pricing…" : rates === null ? "Get rates" : "Re-rate"}
               </button>
-            ) : rates.length === 0 ? (
-              <p className="mt-2 text-sm text-stone">No carrier rates were returned for this order.</p>
+            </div>
+            <p className="mt-1 text-xs text-stone">First-Class covers up to 13 oz. Leave weight blank to use the estimate from the items.</p>
+
+            {rates === null ? null : rates.length === 0 ? (
+              <p className="mt-2 text-sm text-stone">No carrier rates were returned for this weight/envelope.</p>
             ) : (
-              <ul className="mt-2 space-y-2">
+              <ul className="mt-3 space-y-2">
                 {rates.map((r) => {
                   const isFirstClass = r.service === "First";
                   return (
@@ -103,7 +128,7 @@ export function LabelPanel({
                         <span className="text-stone"> · {formatPrice(r.cents)} · {r.minDays}-{r.maxDays} days</span>
                         {untracked && isFirstClass && <span className="ml-2 rounded-full bg-moss/15 px-2 py-0.5 text-xs text-moss-600">matches paid</span>}
                       </span>
-                      <button onClick={() => run(r.service, () => buyOrderLabel(orderId, r.service))} disabled={working} className="shrink-0 rounded-full bg-moss px-4 py-1.5 text-xs font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50">
+                      <button onClick={() => run(r.service, () => buyOrderLabel(orderId, r.service, weightOz, envelope))} disabled={working} className="shrink-0 rounded-full bg-moss px-4 py-1.5 text-xs font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50">
                         {busy === r.service ? "Buying…" : "Buy"}
                       </button>
                     </li>

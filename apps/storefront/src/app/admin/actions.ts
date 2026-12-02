@@ -129,26 +129,39 @@ async function orderShip(orderId: string) {
   return { order, to, weightOz: toParcelOunces(grams) };
 }
 
-/** List buyable carrier services for an order (for the admin to choose from). */
-export async function getOrderRates(orderId: string): Promise<{ ok: boolean; error?: string; services?: ServiceRate[] }> {
+/**
+ * List buyable carrier services for an order. The admin can override the parcel
+ * weight (ounces) and the First-Class envelope type ("Flat" large envelope or
+ * "Letter"); without overrides it uses the weight estimated from the items.
+ * Returns the estimate so the panel can pre-fill the weight field.
+ */
+export async function getOrderRates(
+  orderId: string,
+  weightOz?: number,
+  firstClassPackage?: string,
+): Promise<{ ok: boolean; error?: string; services?: ServiceRate[]; estimatedOz?: number }> {
   await requireAdmin();
   const s = await orderShip(orderId);
   if (!s) return { ok: false, error: "Order not found." };
-  const res = await listServices(s.to, s.weightOz);
+  const oz = weightOz && weightOz > 0 ? weightOz : s.weightOz;
+  const res = await listServices(s.to, oz, firstClassPackage || undefined);
   if ("error" in res) return { ok: false, error: res.error };
-  return { ok: true, services: res.services };
+  return { ok: true, services: res.services, estimatedOz: Math.max(1, Math.round(s.weightOz)) };
 }
 
-/** Buy a label for a specific service (the one the customer chose, or an upgrade). */
+/** Buy a label for a specific service, at an optional overridden weight and envelope type. */
 export async function buyOrderLabel(
   orderId: string,
   service: string,
+  weightOz?: number,
+  firstClassPackage?: string,
 ): Promise<{ ok: boolean; error?: string; labelUrl?: string; tracking?: string }> {
   await requireAdmin();
   if (!service) return { ok: false, error: "Pick a service to buy." };
   const s = await orderShip(orderId);
   if (!s) return { ok: false, error: "Order not found." };
-  const result = await buyLabelForService(s.to, s.weightOz, service);
+  const oz = weightOz && weightOz > 0 ? weightOz : s.weightOz;
+  const result = await buyLabelForService(s.to, oz, service, firstClassPackage || undefined);
   if ("error" in result) return { ok: false, error: result.error };
   await db.update(schema.orders).set({
     trackingNumber: result.trackingCode,

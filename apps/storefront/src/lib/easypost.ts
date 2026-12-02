@@ -131,10 +131,10 @@ function mapRates(rates: RawRate[], onlyService?: string): ServiceRate[] {
  * etc.) plus the untracked First-Class Mail large-envelope rate. Cheapest-first,
  * deduped by label.
  */
-export async function listServices(to: ToAddress, weightOz: number): Promise<{ services: ServiceRate[] } | { error: string }> {
+export async function listServices(to: ToAddress, weightOz: number, firstClassPackage: string = FLAT_PACKAGE): Promise<{ services: ServiceRate[] } | { error: string }> {
   const [pkg, flat] = await Promise.all([
     createShipment(to, weightOz),
-    createShipment(to, weightOz, FLAT_PACKAGE),
+    createShipment(to, weightOz, firstClassPackage),
   ]);
   const out: ServiceRate[] = [];
   if (!("error" in pkg)) out.push(...mapRates(pkg.rates));
@@ -147,9 +147,9 @@ export async function listServices(to: ToAddress, weightOz: number): Promise<{ s
   return { services };
 }
 
-/** Buy a label for a SPECIFIC service. First-Class ships as a Flat; others as a parcel. */
-export async function buyLabelForService(to: ToAddress, weightOz: number, service: string): Promise<LabelResult | { error: string }> {
-  const ship = await createShipment(to, weightOz, service === FIRST_CLASS_SERVICE ? FLAT_PACKAGE : undefined);
+/** Buy a label for a SPECIFIC service. First-Class ships as a Flat/Letter; others as a parcel. */
+export async function buyLabelForService(to: ToAddress, weightOz: number, service: string, firstClassPackage: string = FLAT_PACKAGE): Promise<LabelResult | { error: string }> {
+  const ship = await createShipment(to, weightOz, service === FIRST_CLASS_SERVICE ? firstClassPackage : undefined);
   if ("error" in ship) return { error: ship.error };
   const chosen = ship.rates
     .filter((r) => allowed(r.carrier, r.service) && r.service === service)
