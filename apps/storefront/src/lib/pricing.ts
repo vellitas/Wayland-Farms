@@ -19,7 +19,7 @@ import { computeMargin, PACKAGING_CENTS, STRIPE_PCT, STRIPE_FIXED_CENTS } from "
 
 export const MARGIN_TARGET_PCT = 0.65; // floor margin after packaging + fees
 export const MARKET_FLOOR_CENTS = 499; // no selling packet should sit below this
-export const DEMAND_TARGET_CENTS = 649; // target for proven sellers (below Amazon WTP to stay keen online)
+export const DEMAND_TARGET_CENTS = 749; // target for proven sellers, toward the top of the $6-8 Amazon WTP band; justified by our larger (cost-aware) packets vs the 10-seed premium houses
 export const STRONG_SELLER_UNITS = 10; // all-time units that mark a proven seller (ranked first, higher target)
 export const MARGIN_PRICE_CEILING_CENTS = 999; // never propose a cost-based raise above this; higher = bad (small-pack) cost data
 export const PACKET_CEILING_CENTS = 1500; // above this we treat it as bulk, not a packet: only the margin rule applies
