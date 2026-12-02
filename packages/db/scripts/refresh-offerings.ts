@@ -39,15 +39,23 @@ function htmlToText(html: string): string {
     .replace(/\s+/g, " ").trim().slice(0, 14000);
 }
 
+function proxied(url: string): string {
+  const tpl = process.env.SCRAPER_PROXY_TEMPLATE;
+  return tpl ? tpl.replace("{url}", encodeURIComponent(url)) : url;
+}
 async function fetchText(url: string): Promise<string> {
-  try {
-    const res = await fetch(url, {
-      headers: { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", accept: "text/html" },
-      redirect: "follow",
-    });
-    if (!res.ok) return "";
-    return htmlToText(await res.text());
-  } catch { return ""; }
+  const once = async (u: string) => {
+    try {
+      const res = await fetch(u, {
+        headers: { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", accept: "text/html" },
+        redirect: "follow",
+      });
+      return { ok: res.ok, body: res.ok ? await res.text() : "" };
+    } catch { return { ok: false, body: "" }; }
+  };
+  let res = await once(url);
+  if ((!res.ok || res.body.length < 500) && process.env.SCRAPER_PROXY_TEMPLATE) res = await once(proxied(url));
+  return res.body ? htmlToText(res.body) : "";
 }
 
 async function check(variety: string, pack: string, pageText: string): Promise<{ found: boolean; price: string; inStock: boolean; note: string }> {

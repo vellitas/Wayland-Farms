@@ -27,4 +27,5 @@ jobs:
       - name: Refresh vendor stock
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SCRAPER_PROXY_TEMPLATE: ${{ secrets.SCRAPER_PROXY_TEMPLATE }}
         run: pnpm --filter @wayland/db exec tsx scripts/refresh-stock.ts

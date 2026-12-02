@@ -54,9 +54,20 @@ function htmlToText(html: string): string {
     .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#\d+;/g, " ")
     .replace(/\s+/g, " ").trim().slice(0, 16000);
 }
+/** Route a URL through the scraping proxy (for bot-blocked vendors), if configured. */
+function proxied(url: string): string {
+  const tpl = process.env.SCRAPER_PROXY_TEMPLATE;
+  return tpl ? tpl.replace("{url}", encodeURIComponent(url)) : url;
+}
+/** Fetch a page; on a block (403 / empty / tiny body), retry via the scraping proxy if set. */
 async function get(url: string): Promise<string> {
-  try { const r = await fetch(url, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "follow" }); return r.ok ? await r.text() : ""; }
-  catch { return ""; }
+  const once = async (u: string) => {
+    try { const r = await fetch(u, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "follow" }); return { ok: r.ok, body: r.ok ? await r.text() : "" }; }
+    catch { return { ok: false, body: "" }; }
+  };
+  let res = await once(url);
+  if ((!res.ok || res.body.length < 500) && process.env.SCRAPER_PROXY_TEMPLATE) res = await once(proxied(url));
+  return res.body;
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

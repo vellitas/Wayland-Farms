@@ -16,12 +16,26 @@ import { db, schema, eq, sql } from "../src/index";
 const UA = "Mozilla/5.0 (compatible; WaylandFarmsSourcing/1.0; +https://waylandfarms.com)";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+function proxied(url: string): string {
+  const tpl = process.env.SCRAPER_PROXY_TEMPLATE;
+  return tpl ? tpl.replace("{url}", encodeURIComponent(url)) : url;
+}
+/** Fetch a page; on a block, retry via the scraping proxy if configured. */
+async function fetchHtml(url: string): Promise<string> {
+  const once = async (u: string) => {
+    try { const r = await fetch(u, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "follow" }); return { ok: r.ok, body: r.ok ? await r.text() : "" }; }
+    catch { return { ok: false, body: "" }; }
+  };
+  let res = await once(url);
+  if ((!res.ok || res.body.length < 500) && process.env.SCRAPER_PROXY_TEMPLATE) res = await once(proxied(url));
+  return res.body;
+}
+
 /** price(cents) -> inStock, parsed from a product page's JSON-LD offers. */
 async function availabilityByPrice(url: string): Promise<Map<number, boolean> | null> {
   try {
-    const res = await fetch(url, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "follow" });
-    if (!res.ok) return null;
-    const html = await res.text();
+    const html = await fetchHtml(url);
+    if (!html) return null;
     const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     let product: { offers?: unknown } | null = null;
     for (const t of blocks) {

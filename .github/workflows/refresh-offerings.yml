@@ -27,4 +27,5 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SCRAPER_PROXY_TEMPLATE: ${{ secrets.SCRAPER_PROXY_TEMPLATE }}
         run: pnpm --filter @wayland/db exec tsx scripts/refresh-offerings.ts
