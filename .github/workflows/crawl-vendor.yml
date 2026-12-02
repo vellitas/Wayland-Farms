@@ -1,0 +1,55 @@
+name: Vendor crawl (manual)
+
+# Manually crawl one vendor collection into the sourcing database from a GitHub
+# runner. Useful for vendors that bot-block our local IP (e.g. SanDia Seed) but
+# allow a datacenter runner, and for ad-hoc re-crawls without a local setup.
+# Trigger from the Actions tab or: gh workflow run crawl-vendor.yml -f ...
+# Requires repository secrets: ANTHROPIC_API_KEY, DATABASE_URL, SCRAPER_PROXY_TEMPLATE.
+on:
+  workflow_dispatch:
+    inputs:
+      vendor_name:
+        description: "Exact vendor name as stored in the vendors table"
+        required: true
+      collection_url:
+        description: "Collection/category URL, or an .xml sitemap for JS-rendered catalogs"
+        required: true
+      crop:
+        description: "Crop tag / keyword filter (e.g. pepper, tomato); blank for mixed collections"
+        required: false
+        default: ""
+      delay_ms:
+        description: "Politeness delay between requests, in ms"
+        required: false
+        default: "2000"
+      max_pages:
+        description: "Max collection pages to page through"
+        required: false
+        default: "10"
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Crawl vendor collection
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SCRAPER_PROXY_TEMPLATE: ${{ secrets.SCRAPER_PROXY_TEMPLATE }}
+        run: >
+          pnpm --filter @wayland/db exec tsx scripts/crawl-vendor-collection.ts
+          "${{ inputs.vendor_name }}"
+          "${{ inputs.collection_url }}"
+          "${{ inputs.crop }}"
+          "${{ inputs.delay_ms }}"
+          "${{ inputs.max_pages }}"

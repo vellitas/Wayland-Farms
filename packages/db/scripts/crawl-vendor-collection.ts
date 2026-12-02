@@ -15,7 +15,9 @@ import Anthropic from "@anthropic-ai/sdk";
  * Requires ANTHROPIC_API_KEY and DATABASE_URL.
  */
 
-const client = new Anthropic();
+// Per-request timeout + retries so a single slow/stuck API call fails fast and
+// the crawl moves on (a hung request once stalled a whole crawl for 10+ minutes).
+const client = new Anthropic({ timeout: 90000, maxRetries: 3 });
 const MODEL = "claude-opus-4-8";
 const UA = "Mozilla/5.0 (compatible; WaylandFarmsSourcing/1.0; +https://waylandfarms.com)";
 
@@ -62,11 +64,17 @@ function proxied(url: string): string {
 /** Fetch a page; on a block (403 / empty / tiny body), retry via the scraping proxy if set. */
 async function get(url: string): Promise<string> {
   const once = async (u: string) => {
-    try { const r = await fetch(u, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "follow" }); return { ok: r.ok, body: r.ok ? await r.text() : "" }; }
-    catch { return { ok: false, body: "" }; }
+    // Hard timeout: some product pages hang the connection; without this a single
+    // stuck fetch blocks the whole crawl indefinitely.
+    try { const r = await fetch(u, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "follow", signal: AbortSignal.timeout(30000) }); return { status: r.status, ok: r.ok, body: r.ok ? await r.text() : "" }; }
+    catch { return { status: 0, ok: false, body: "" }; }
   };
   let res = await once(url);
-  if ((!res.ok || res.body.length < 500) && process.env.SCRAPER_PROXY_TEMPLATE) res = await once(proxied(url));
+  // Retry via the scraping proxy only on a genuine BLOCK (403 / 429 / 5xx / network
+  // error / suspiciously tiny body), never on a 404. Stale category links 404; proxying
+  // them wastes seconds and ~10 proxy credits each for nothing.
+  const blocked = res.status !== 404 && (!res.ok || res.body.length < 500);
+  if (blocked && process.env.SCRAPER_PROXY_TEMPLATE) res = await once(proxied(url));
   return res.body;
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -104,6 +112,153 @@ function parseWooVariations(html: string): Record<string, string | boolean>[] | 
   return out.length ? out : null;
 }
 
+/** Shopify stores expose /collections/<handle>/products.json: every product and
+ *  variant (title, price, availability, sometimes weight) as clean JSON. We parse
+ *  it directly, no AI and no per-product fetch. Shopify rate-limits this endpoint,
+ *  so we back off on 429. Headless Shopify (e.g. True Leaf) returns nothing, so the
+ *  caller falls through to the HTML crawl. */
+async function fetchShopifyProducts(collectionUrl: string, delayMs: number): Promise<Record<string, unknown>[] | null> {
+  const m = collectionUrl.match(/^(https?:\/\/[^/]+)\/collections\/([^/?#]+)/i);
+  if (!m) return null;
+  const endpoint = `${m[1]}/collections/${m[2]}/products.json`;
+  const all: Record<string, unknown>[] = [];
+  for (let page = 1; page <= 25; page++) {
+    let body = "";
+    for (let attempt = 0; attempt < 8; attempt++) {
+      try {
+        const r = await fetch(`${endpoint}?limit=250&page=${page}`, { headers: { "user-agent": UA, accept: "application/json" } });
+        if (r.ok) { body = await r.text(); break; }
+        if (r.status === 404) return all.length ? all : null;
+      } catch { /* retry */ }
+      await sleep(Math.min(45000, delayMs * (attempt + 2) * 1.5)); // escalating backoff on 429 / 5xx
+    }
+    let prods: Record<string, unknown>[] = [];
+    try { prods = (JSON.parse(body).products ?? []) as Record<string, unknown>[]; } catch { break; }
+    if (!prods.length) break;
+    all.push(...prods);
+    await sleep(delayMs);
+  }
+  return all.length ? all : null;
+}
+
+/** Map a Shopify product's variants to our offering rows. Seed-trade size codes:
+ *  "100SD" = 100 seeds, "1M"/"5M"/"25M" = 1,000 / 5,000 / 25,000 seeds (M = mille). */
+function shopifyOfferings(prod: Record<string, unknown>): Record<string, string | boolean>[] {
+  const title = String(prod.title || "").trim();
+  const variety = title.replace(/\s+seeds?$/i, "").trim() || title;
+  const tags = Array.isArray(prod.tags) ? (prod.tags as string[]).join(" ") : String(prod.tags || "");
+  const hay = `${title} ${tags}`;
+  const organic = /organic/i.test(hay);
+  const treated = /\btreated\b/i.test(hay) && !/untreated/i.test(hay);
+  const frac = (s: string) => (s.includes("/") ? (() => { const [a, b] = s.split("/").map(Number); return b ? a / b : NaN; })() : parseFloat(s));
+  const variants = (prod.variants as Record<string, unknown>[] | undefined) ?? [];
+  return variants.map((v) => {
+    const label = String(v.title || "").trim();
+    const packLabel = label === "Default Title" || !label ? "Each" : label;
+    let seedCount = "", weightGrams = "";
+    const sd = packLabel.match(/([\d,]+)\s*SD\b/i);
+    const thou = packLabel.match(/([\d.]+)\s*M\b/i);
+    if (sd) seedCount = sd[1].replace(/,/g, "");
+    else if (thou) seedCount = String(Math.round(parseFloat(thou[1]) * 1000));
+    else { const s2 = packLabel.match(/([\d,]+)\s*seed/i); if (s2) seedCount = s2[1].replace(/,/g, ""); }
+    const oz = packLabel.match(/([\d.\/]+)\s*oz/i), lb = packLabel.match(/([\d.\/]+)\s*lb/i), g = packLabel.match(/([\d.]+)\s*g\b/i);
+    if (oz) weightGrams = String(frac(oz[1]) * 28.35);
+    else if (lb) weightGrams = String(frac(lb[1]) * 453.6);
+    else if (g) weightGrams = String(parseFloat(g[1]));
+    else if (!seedCount && Number(v.grams) > 0) weightGrams = String(v.grams);
+    return {
+      variety, packLabel, seedCount, weightGrams, seedsPerGram: "",
+      price: String(v.price ?? ""), treated, organic, inStock: Boolean(v.available), note: "",
+    } as Record<string, string | boolean>;
+  }).filter((o) => parseFloat(String(o.price)) > 0);
+}
+
+/** Upsert one normalized offering, de-duped on (vendor, variety, pack). Returns
+ *  what happened so the caller can tally. Shared by the HTML and Shopify paths. */
+async function saveOffering(vendorId: string, crop: string, url: string, o: Record<string, string | boolean>): Promise<"added" | "updated" | "skipped"> {
+  const variety = String(o.variety || "").trim();
+  const packLabel = String(o.packLabel || "").trim();
+  const priceCents = Math.round((parseFloat(String(o.price)) || 0) * 100);
+  if (!variety || !packLabel || priceCents <= 0) return "skipped";
+  const existing = await db.query.vendorOfferings.findFirst({
+    where: and(eq(schema.vendorOfferings.vendorId, vendorId), eq(schema.vendorOfferings.variety, variety), eq(schema.vendorOfferings.packLabel, packLabel)),
+    columns: { id: true },
+  });
+  const seedCount = parseInt(String(o.seedCount).replace(/[^0-9]/g, ""), 10);
+  const weightGrams = parseFloat(String(o.weightGrams));
+  const seedsPerGram = parseFloat(String(o.seedsPerGram));
+  const row = {
+    vendorId, variety, crop: crop || null, url, packLabel,
+    seedCount: Number.isFinite(seedCount) && seedCount > 0 ? seedCount : null,
+    weightGrams: Number.isFinite(weightGrams) && weightGrams > 0 ? weightGrams : null,
+    seedsPerGram: Number.isFinite(seedsPerGram) && seedsPerGram > 0 ? seedsPerGram : null,
+    priceCents, untreated: !o.treated, organic: Boolean(o.organic), inStock: Boolean(o.inStock), lastCheckedAt: new Date(),
+  };
+  if (existing) {
+    await db.update(schema.vendorOfferings).set({ priceCents, inStock: row.inStock, updatedAt: new Date(), lastCheckedAt: new Date() }).where(eq(schema.vendorOfferings.id, existing.id));
+    return "updated";
+  }
+  await db.insert(schema.vendorOfferings).values(row);
+  return "added";
+}
+
+/** Parse a size label ("500 seeds", "4M", "3 oz", "1/4 lb") into seedCount +
+ *  weightGrams strings. M = mille (thousand seeds). */
+function sizeFields(label: string): { seedCount: string; weightGrams: string } {
+  const frac = (s: string) => (s.includes("/") ? (() => { const [a, b] = s.split("/").map(Number); return b ? a / b : NaN; })() : parseFloat(s));
+  let seedCount = "", weightGrams = "";
+  const sd = label.match(/([\d,]+)\s*seed/i);
+  const thou = label.match(/\b([\d.]+)\s*M\b/);
+  if (sd) seedCount = sd[1].replace(/,/g, "");
+  else if (thou) seedCount = String(Math.round(parseFloat(thou[1]) * 1000));
+  const oz = label.match(/([\d.\/]+)\s*oz/i), lb = label.match(/([\d.\/]+)\s*lb/i), g = label.match(/([\d.]+)\s*g\b/i);
+  if (oz) weightGrams = String(frac(oz[1]) * 28.35);
+  else if (lb) weightGrams = String(frac(lb[1]) * 453.6);
+  else if (g) weightGrams = String(parseFloat(g[1]));
+  return { seedCount, weightGrams };
+}
+
+/** Magento configurable products embed every size option + per-size price in a
+ *  "spConfig" JSON blob (inside a script tag, so htmlToText drops it and the AI
+ *  never sees it). Parse it directly: each size option maps to a product id whose
+ *  price lives in optionPrices. Returns null if the page has no spConfig. */
+function parseMagentoSpConfig(html: string): Record<string, string | boolean>[] | null {
+  const idx = html.indexOf('"spConfig"');
+  if (idx < 0) return null;
+  const start = html.indexOf("{", idx);
+  if (start < 0) return null;
+  let depth = 0, end = -1;
+  for (let i = start; i < html.length; i++) { const c = html[i]; if (c === "{") depth++; else if (c === "}") { depth--; if (depth === 0) { end = i; break; } } }
+  if (end < 0) return null;
+  let cfg: { attributes?: Record<string, { options?: { label?: string; products?: string[] }[] }>; optionPrices?: Record<string, { finalPrice?: { amount?: number } }> };
+  try { cfg = JSON.parse(html.slice(start, end + 1)); } catch { return null; }
+  const optionPrices = cfg.optionPrices || {};
+  const decode = (s: string) => s
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)))
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'");
+  const rawTitle = (html.match(/property=["']og:title["'][^>]*content=["']([^"']+)["']/i) || html.match(/<h1[^>]*>([^<]+)<\/h1>/i) || [])[1] || "";
+  const title = decode(rawTitle);
+  const variety = title.replace(/\s*[|].*$/, "").replace(/\bnon-?gmo\b/ig, "").replace(/\borganic\b/ig, "").replace(/\s+/g, " ").trim() || title.trim();
+  // Organic if the title says so, or the canonical URL slug does (High Mowing is
+  // all certified-organic; its og:title drops the word but the slug keeps it).
+  const canonical = (html.match(/rel=["']canonical["'][^>]*href=["']([^"']+)["']/i) || html.match(/property=["']og:url["'][^>]*content=["']([^"']+)["']/i) || [])[1] || "";
+  const organic = /organic/i.test(title) || /organic/i.test(canonical);
+  const out: Record<string, string | boolean>[] = [];
+  for (const a of Object.values(cfg.attributes || {})) {
+    for (const opt of a.options || []) {
+      const label = decode(String(opt.label || "")).trim();
+      for (const pid of opt.products || []) {
+        const amount = optionPrices[pid]?.finalPrice?.amount;
+        if (!label || amount == null) continue;
+        const { seedCount, weightGrams } = sizeFields(label);
+        out.push({ variety, packLabel: label, seedCount, weightGrams, seedsPerGram: "", price: String(amount), treated: false, organic, inStock: true, note: "" });
+      }
+    }
+  }
+  return out.length ? out : null;
+}
+
 async function extract(vendorName: string, crop: string, pageText: string) {
   const resp = await client.messages.create({
     model: MODEL, max_tokens: 3000, thinking: { type: "adaptive" },
@@ -134,31 +289,89 @@ async function main() {
   // Product links: contain the crop keyword, not a nav/category path, shallow path (works
   // for Shopify /products/x-pepper and root-level /x-pepper alike).
   const toPath = (h: string) => { try { return new URL(h, origin).pathname.toLowerCase(); } catch { return ""; } };
-  const paths = new Set<string>();
-  let woo = false; // WooCommerce (different product-link + pagination style)
-  for (let page = 1; page <= maxPages; page++) {
-    const pageUrl = page === 1 ? collectionUrl
-      : woo ? `${collectionUrl.replace(/\/?$/, "/")}page/${page}/`
-      : `${collectionUrl}${collectionUrl.includes("?") ? "&" : "?"}page=${page}`;
-    const html = await get(pageUrl);
-    if (!html) break;
-    if (page === 1) woo = /woocommerce-loop-product__link/i.test(html);
-    let found: string[];
-    if (woo) {
-      // WooCommerce: product links carry the loop-product class (slug may not contain the crop word).
-      found = (html.match(/<a\b[^>]*woocommerce-loop-product__link[^>]*>/gi) || [])
-        .map((a) => (a.match(/href=["']([^"']+)["']/) || [])[1] || "")
-        .map(toPath).filter(Boolean);
-    } else {
-      // Shopify / SuiteCommerce: shallow path containing the crop keyword, not a nav/category path.
-      found = (html.match(/href=["']([^"']+)["']/gi) || []).map((m) => m.replace(/href=["']|["']/gi, ""))
-        .map(toPath)
-        .filter((p) => p && (!keyword || p.includes(keyword)) && !STOP.test(p) && p !== collectionPath && p.split("/").filter(Boolean).length <= 2 && !/gift-card/.test(p));
+  // Shopify fast path: pull the collection's products.json (clean structured
+  // variants, no AI, no per-product fetch). Headless Shopify returns nothing, so
+  // we fall through to the HTML crawl below.
+  if (/\/collections\//i.test(collectionUrl)) {
+    const prods = await fetchShopifyProducts(collectionUrl, delayMs);
+    if (prods && prods.length) {
+      console.log(`Found ${prods.length} ${crop} products in ${vendorName} (Shopify products.json). Importing...`);
+      let added = 0, skipped = 0;
+      for (const p of prods) {
+        const url = `${origin}/products/${String(p.handle || "")}`;
+        const offs = shopifyOfferings(p);
+        for (const o of offs) { const s = await saveOffering(vendor.id, crop, url, o); if (s === "added") added++; else if (s === "skipped") skipped++; }
+      }
+      console.log(`\nDone. ${added} new offerings added, ${skipped} skipped (no price).`);
+      return;
     }
-    const before = paths.size;
-    found.forEach((p) => paths.add(p));
-    await sleep(delayMs);
-    if (paths.size === before) break; // no new products: last page
+    console.log("No products.json (headless Shopify); falling back to HTML crawl.");
+  }
+
+  const paths = new Set<string>();
+  if (/\.xml(\?|$)/i.test(collectionUrl)) {
+    // Sitemap mode: for JS-rendered catalogs (e.g. Magento + Klevu at High Mowing)
+    // the category grid loads client-side, so the category HTML only lists a
+    // handful of products. The XML sitemap lists every product URL; keep the
+    // root-level base product pages ending in -<crop>.html (drops per-size SKU
+    // URLs like -m001.html and deeper category pages), then crawl each with AI.
+    const sm = await get(collectionUrl);
+    const re = new RegExp(`-${keyword}\\.html$`, "i");
+    [...sm.matchAll(/<loc>([^<]+)<\/loc>/gi)].map((m) => toPath(m[1]))
+      .filter((p) => p && p.split("/").filter(Boolean).length === 1 && re.test(p))
+      .forEach((p) => paths.add(p));
+  } else {
+  // Detect the vendor's platform from the first page: each needs a different
+  // product-link + pagination style.
+  const firstHtml = await get(collectionUrl);
+  const woo = /woocommerce-loop-product__link/i.test(firstHtml); // WooCommerce
+  const demandware = !woo && /class=["'][^"']*product-tile\b/i.test(firstHtml); // Salesforce Commerce Cloud (Johnny's)
+  const bigcommerce = !woo && !demandware && /\/s-[a-z0-9]{5,}\//i.test(firstHtml); // BigCommerce Stencil (Holmes)
+  const BC_NAV = /\/(cart|account|login|sign|catalog|sale|about|contact|information|shipping|privacy|policy|policies|terms|blog|news|search|wishlist|compare|brands?|gift)/i;
+
+  if (demandware) {
+    // Demandware: products live at deep paths UNDER the category, ending in
+    // "-<id>.html" (too deep for the shallow filter, so match on the category
+    // path + id). ?sz=N returns the whole category in one request, no paging.
+    const bigUrl = `${collectionUrl}${collectionUrl.includes("?") ? "&" : "?"}sz=500`;
+    const html = (await get(bigUrl)) || firstHtml;
+    const esc = collectionPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const prodRe = new RegExp(`${esc}[a-z0-9/_-]+-\\d+[a-z]?\\.html`, "gi");
+    (html.match(prodRe) || []).forEach((p) => paths.add(p.toLowerCase()));
+  } else {
+    for (let page = 1; page <= maxPages; page++) {
+      const pageUrl = page === 1 ? collectionUrl
+        : woo ? `${collectionUrl.replace(/\/?$/, "/")}page/${page}/`
+        : `${collectionUrl}${collectionUrl.includes("?") ? "&" : "?"}page=${page}`;
+      const html = page === 1 ? firstHtml : await get(pageUrl);
+      if (!html) break;
+      let found: string[];
+      if (woo) {
+        // WooCommerce: product links carry the loop-product class (slug may not contain the crop word).
+        found = (html.match(/<a\b[^>]*woocommerce-loop-product__link[^>]*>/gi) || [])
+          .map((a) => (a.match(/href=["']([^"']+)["']/) || [])[1] || "")
+          .map(toPath).filter(Boolean);
+      } else if (bigcommerce) {
+        // BigCommerce: products are root-level one-segment slugs; each product
+        // card links twice (image + title), so keep slugs that appear 2+ times,
+        // carry the crop word, and aren't nav. Excludes category/listing pages.
+        const cand = (html.match(/href=["']([^"']+)["']/gi) || []).map((m) => m.replace(/href=["']|["']/gi, "")).map(toPath)
+          .filter((p) => p && p.includes(keyword) && p.split("/").filter(Boolean).length === 1 && !BC_NAV.test(p));
+        const freq = new Map<string, number>();
+        cand.forEach((p) => freq.set(p, (freq.get(p) || 0) + 1));
+        found = [...freq.entries()].filter(([, c]) => c >= 2).map(([p]) => p);
+      } else {
+        // Shopify / SuiteCommerce: shallow path containing the crop keyword, not a nav/category path.
+        found = (html.match(/href=["']([^"']+)["']/gi) || []).map((m) => m.replace(/href=["']|["']/gi, ""))
+          .map(toPath)
+          .filter((p) => p && (!keyword || p.includes(keyword)) && !STOP.test(p) && p !== collectionPath && p.split("/").filter(Boolean).length <= 2 && !/gift-card/.test(p));
+      }
+      const before = paths.size;
+      found.forEach((p) => paths.add(p));
+      if (page > 1) await sleep(delayMs);
+      if (paths.size === before) break; // no new products: last page
+    }
+  }
   }
   const list = [...paths];
   console.log(`Found ${list.length} ${crop} products in ${vendorName}. Crawling (rate-limited ${delayMs}ms)...`);
@@ -173,32 +386,12 @@ async function main() {
     const html = await get(productUrl);
     if (html.length < 500) { failed++; await sleep(delayMs); continue; }
     try {
-      // WooCommerce variable products: parse the embedded JSON directly; otherwise ask Claude.
-      const offs = parseWooVariations(html) ?? await extract(vendorName, crop, htmlToText(html));
+      // Structured-data fast paths (WooCommerce, Magento) parse every size + price
+      // from embedded JSON with no AI; fall back to Claude for everything else.
+      const offs = parseWooVariations(html) ?? parseMagentoSpConfig(html) ?? await extract(vendorName, crop, htmlToText(html));
       for (const o of offs) {
-        const variety = String(o.variety || "").trim();
-        const packLabel = String(o.packLabel || "").trim();
-        const priceCents = Math.round((parseFloat(String(o.price)) || 0) * 100);
-        if (!variety || !packLabel || priceCents <= 0) { skipped++; continue; }
-        const existing = await db.query.vendorOfferings.findFirst({
-          where: and(eq(schema.vendorOfferings.vendorId, vendor.id), eq(schema.vendorOfferings.variety, variety), eq(schema.vendorOfferings.packLabel, packLabel)),
-          columns: { id: true },
-        });
-        const seedCount = parseInt(String(o.seedCount).replace(/[^0-9]/g, ""), 10);
-        const weightGrams = parseFloat(String(o.weightGrams));
-        const seedsPerGram = parseFloat(String(o.seedsPerGram));
-        const row = {
-          vendorId: vendor.id, variety, crop: crop || null, url: productUrl, packLabel,
-          seedCount: Number.isFinite(seedCount) && seedCount > 0 ? seedCount : null,
-          weightGrams: Number.isFinite(weightGrams) && weightGrams > 0 ? weightGrams : null,
-          seedsPerGram: Number.isFinite(seedsPerGram) && seedsPerGram > 0 ? seedsPerGram : null,
-          priceCents, untreated: !o.treated, organic: Boolean(o.organic), inStock: Boolean(o.inStock), lastCheckedAt: new Date(),
-        };
-        if (existing) {
-          await db.update(schema.vendorOfferings).set({ priceCents, inStock: row.inStock, updatedAt: new Date(), lastCheckedAt: new Date() }).where(eq(schema.vendorOfferings.id, existing.id));
-        } else {
-          await db.insert(schema.vendorOfferings).values(row); added++;
-        }
+        const s = await saveOffering(vendor.id, crop, productUrl, o);
+        if (s === "added") added++; else if (s === "skipped") skipped++;
       }
       console.log(`  ${path}: ${offs.length} sizes`);
     } catch (e) { failed++; console.log(`  ${path}: FAILED ${(e as Error).message.slice(0, 60)}`); }
