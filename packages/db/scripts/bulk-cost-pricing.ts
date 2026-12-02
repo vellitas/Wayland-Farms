@@ -8,7 +8,7 @@ import { join } from "path";
 const BUDGET = 50, MINS = 10, MAXS = 35, TIERS = [10,15,20,25,30,35];
 const recSeeds = (c1000: number) => { const raw = BUDGET / (c1000/1000); let r = MINS; for (const t of TIERS) if (raw >= t) r = t; return Math.max(MINS, Math.min(MAXS, r)); };
 
-const SPG: Record<string, number> = { pepper: 130, tomato: 300 };
+const SPG: Record<string, number> = { pepper: 130, tomato: 300, tomatillo: 600, eggplant: 250, herb: 500, basil: 600, flower: 300, lettuce: 800 };
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
   .replace(/[^a-z0-9 ]/g, " ")
   .replace(/\b(pepper|peppers|tomato|tomatoes|chile|chili|chilli|seeds?|organic|f1|hybrid|op|hot|sweet|the|a)\b/g, " ")
@@ -21,7 +21,7 @@ async function main() {
   const prods = (await db.execute(sql`
     select p.id, v.id vid, p.name, coalesce(p.price_from_cents,v.price_cents,0)::int price, v.cost_cents, v.seed_count, p.organic
     from products p join variants v on v.product_id=p.id
-    where p.enabled=true and (lower(p.name) like '%pepper%' or lower(p.name) like '%chil%' or lower(p.name) like '%tomato%')`)) as any[];
+    where p.enabled=true`)) as any[];
   const offs = (await db.execute(sql`select variety, crop, seed_count, weight_grams, seeds_per_gram, price_cents, vendor_id from vendor_offerings where in_stock=true and untreated=true`)) as any[];
   const vendors = Object.fromEntries((await db.execute(sql`select id, name from vendors`) as any[]).map((v:any)=>[v.id, v.name]));
   const cost1000 = (o: any) => { let sc = o.seed_count; if (!sc && o.weight_grams>0) sc = Math.round(o.weight_grams*(o.seeds_per_gram||SPG[o.crop]||150)); if (!sc || sc < 500) return null; return { c: Math.round(o.price_cents*1000/sc), v: o.vendor_id }; };

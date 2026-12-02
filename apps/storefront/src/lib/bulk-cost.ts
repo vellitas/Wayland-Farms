@@ -8,7 +8,7 @@ import { recommendedPacketSeeds } from "./packet-policy";
  * the cheapest qualifying BULK offering (>= 500 seeds, untreated, in stock).
  */
 
-const SEEDS_PER_GRAM: Record<string, number> = { pepper: 130, tomato: 300 };
+const SEEDS_PER_GRAM: Record<string, number> = { pepper: 130, tomato: 300, tomatillo: 600, eggplant: 250, herb: 500, basil: 600, flower: 300, lettuce: 800 };
 const DEFAULT_SPG = 150;
 
 // Strip accents, punctuation, and crop/filler words so "Jalapeno Pepper" and a
