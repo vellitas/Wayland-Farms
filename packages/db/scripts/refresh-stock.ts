@@ -20,21 +20,25 @@ function proxied(url: string): string {
   const tpl = process.env.SCRAPER_PROXY_TEMPLATE;
   return tpl ? tpl.replace("{url}", encodeURIComponent(url)) : url;
 }
-/** Fetch a page; on a block, retry via the scraping proxy if configured. */
-async function fetchHtml(url: string): Promise<string> {
+/**
+ * Fetch a page; on a block, retry via the scraping proxy ONLY when allowed.
+ * We allow the (credit-costing) proxy just for products linked to our catalog,
+ * so a blocked vendor's whole browse-database doesn't burn proxy credits daily.
+ */
+async function fetchHtml(url: string, allowProxy: boolean): Promise<string> {
   const once = async (u: string) => {
     try { const r = await fetch(u, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "follow" }); return { ok: r.ok, body: r.ok ? await r.text() : "" }; }
     catch { return { ok: false, body: "" }; }
   };
   let res = await once(url);
-  if ((!res.ok || res.body.length < 500) && process.env.SCRAPER_PROXY_TEMPLATE) res = await once(proxied(url));
+  if ((!res.ok || res.body.length < 500) && allowProxy && process.env.SCRAPER_PROXY_TEMPLATE) res = await once(proxied(url));
   return res.body;
 }
 
 /** price(cents) -> inStock, parsed from a product page's JSON-LD offers. */
-async function availabilityByPrice(url: string): Promise<Map<number, boolean> | null> {
+async function availabilityByPrice(url: string, allowProxy: boolean): Promise<Map<number, boolean> | null> {
   try {
-    const html = await fetchHtml(url);
+    const html = await fetchHtml(url, allowProxy);
     if (!html) return null;
     const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     let product: { offers?: unknown } | null = null;
@@ -61,12 +65,15 @@ async function availabilityByPrice(url: string): Promise<Map<number, boolean> | 
 
 async function main() {
   const delayMs = Number(process.argv[2]) || 1500;
-  const urls = (await db.execute(sql`select distinct url from vendor_offerings where url is not null and url <> ''`)) as unknown as { url: string }[];
+  // Proxy credits are only spent on products linked to our catalog (bool_or linked).
+  const urls = (await db.execute(sql`
+    select url, bool_or(product_id is not null) as linked
+    from vendor_offerings where url is not null and url <> '' group by url`)) as unknown as { url: string; linked: boolean }[];
   console.log(`Checking stock across ${urls.length} vendor product pages (rate-limited ${delayMs}ms)...`);
 
   let checked = 0, toIn = 0, toOut = 0, failed = 0;
-  for (const { url } of urls) {
-    const map = await availabilityByPrice(url);
+  for (const { url, linked } of urls) {
+    const map = await availabilityByPrice(url, Boolean(linked));
     if (!map) { failed++; await sleep(delayMs); continue; }
     const offs = await db.query.vendorOfferings.findMany({ where: eq(schema.vendorOfferings.url, url), columns: { id: true, priceCents: true, inStock: true } });
     for (const o of offs) {
