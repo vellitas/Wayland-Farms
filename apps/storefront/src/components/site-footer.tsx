@@ -4,7 +4,7 @@ import { getFeaturedCategories } from "@/lib/catalog";
 export async function SiteFooter() {
   const cats = await getFeaturedCategories(6);
   return (
-    <footer className="mt-20 border-t border-sand bg-parchment">
+    <footer className="mt-20 border-t border-sand bg-parchment print:hidden">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <span className="font-display text-xl font-semibold text-forest">Wayland Farms</span>

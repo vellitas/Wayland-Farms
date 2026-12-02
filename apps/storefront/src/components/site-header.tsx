@@ -7,7 +7,7 @@ export async function SiteHeader() {
   const topLevel = tree.map((t) => t.parent).filter((c) => c.productCount > 0);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-sand bg-cream/95 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-sand bg-cream/95 backdrop-blur print:hidden">
       {/* Announcement / trust bar */}
       <div className="bg-forest text-cream">
         <p className="mx-auto max-w-7xl px-4 py-2 text-center text-xs tracking-wide">
