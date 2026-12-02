@@ -38,13 +38,13 @@ const SCHEMA = {
   required: ["offerings"],
 } as const;
 
-const SYSTEM = `You read ONE vendor seed product page and extract every purchasable size for that variety. Facts only from the page; never invent a price, count, or weight.
+const SYSTEM = `You read ONE vendor seed product page and extract EVERY purchasable size for that variety, the packet AND any bulk sizes. Facts only from the page; never invent a price, count, or weight.
 - variety: the product's variety name (no vendor name, no size).
-- packLabel: each size exactly as listed ("Packet", "1 oz", "1/4 lb", "100 seeds").
+- packLabel: each size exactly as listed ("Packet", "Packet 25 seeds", "1 oz", "1/4 lb", "Bulk 250 seeds", "Bulk 1,000 seeds").
+- seedCount: digits only if the size's seed count is stated (e.g. "Bulk 250 seeds" -> 250, "Packet 25 seeds" -> 25), else "".
 - weightGrams: weight in grams if the size is by weight (1 oz = 28.35 g, 1 lb = 453.6 g), else "".
-- seedCount: digits only if a seed count is stated for that size, else "".
-- seedsPerGram: if the page states seeds per ounce or per gram, convert to per gram (per oz / 28.35) and put the number here (applies to all sizes), else "".
-- price: USD price for that size, digits and decimal only, else "".
+- seedsPerGram: if the page states seeds per ounce or per gram, convert to per gram (per oz / 28.35), applies to all sizes, else "".
+- price: USD price for that size, digits and decimal only, else "". If the page shows a PRICE RANGE like "$4.25 to $22.58" spanning the sizes instead of a per-size price, assign the LOW price to the smallest size and the HIGH price to the largest size; leave any in-between sizes' price "".
 - treated: true only if explicitly treated. organic: true only if stated organic.
 - inStock: true if that size is available, false if sold out / unavailable.
 - note: short flag if uncertain, else "". Never use em-dashes.`;
@@ -52,7 +52,7 @@ const SYSTEM = `You read ONE vendor seed product page and extract every purchasa
 function htmlToText(html: string): string {
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#\d+;/g, " ")
-    .replace(/\s+/g, " ").trim().slice(0, 16000);
+    .replace(/\s+/g, " ").trim().slice(0, 30000); // wide enough to include a full size/variant list
 }
 /** Route a URL through the scraping proxy (for bot-blocked vendors), if configured. */
 function proxied(url: string): string {
