@@ -92,9 +92,20 @@ export const SEED_SPECIES = [
   "tomatillo", "bean", "pea",
 ];
 
-/** The species keyword a name belongs to (for cost proxies / suggestions), or null. */
+// Non-seed catalog items (crawled from mixed collections) that must never be
+// treated as a seed source.
+const SUPPLY = /\b(trellis|support|stake|net|netting|row ?cover|cover|fertiliz|inoculant|marker|label|kit|cage|clip|twine|mulch|plant ?food|tool|tapener|tapetool|tape|tie|book|gift ?card|apparel|sticker|magnet|trap|lure|beetle|spray|repellent|bait|fungicide|pesticide|insecticide|soap|oil|hoop|dome|tray|\bpot\b|\bpots\b|\bmat\b|scoop|sieve|wire|clamp|hook|stand|cane|frame|grow ?bag|planter)\b/i;
+
+/** The species keyword a name belongs to (for cost proxies / suggestions), or null.
+ *  Guards against look-alikes: supplies, and "corn salad" (mache, not maize). Primary
+ *  crops (tomato, pepper) win so a variety name that merely contains another species
+ *  word (e.g. "Sweet Pea Currant Tomato") classifies as the real crop. */
 export function speciesOf(name: string): string | null {
   const n = name.toLowerCase();
+  if (SUPPLY.test(n)) return null;
+  if (/\bcorn\s*salad\b|\bm[aâ]che\b/.test(n)) return null; // mache, not maize
+  if (/\btomato(e?s)?\b/.test(n)) return "tomato";
+  if (/\b(peppers?|chile|chili|chilli)\b/.test(n)) return "pepper";
   for (const sp of SEED_SPECIES) if (new RegExp(`\\b${sp}\\b`).test(n)) return sp;
   return null;
 }
