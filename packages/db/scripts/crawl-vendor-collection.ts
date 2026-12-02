@@ -79,6 +79,29 @@ async function get(url: string): Promise<string> {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Parse a size string into seedCount + weightGrams. Handles human labels
+ *  ("250 seeds", "1/4 lb") and WooCommerce taxonomy SLUGS where spaces and
+ *  slashes became dashes ("packet-30-seeds", "1-2-oz" = 1/2 oz, "1-g-100-seeds",
+ *  "1-2-g-150-250-seeds" = 1/2 g, 150-250 seeds). Seed-count ranges average. */
+function parseSize(s: string): { seedCount: string; weightGrams: string } {
+  const str = (() => { try { return decodeURIComponent(s); } catch { return s; } })();
+  let seedCount = "", weightGrams = "";
+  if (!/\s/.test(str) && str.includes("-")) {
+    const sc = str.match(/(\d+)(?:-(\d+))?-seeds?\b/i);
+    if (sc) seedCount = sc[2] ? String(Math.round((Number(sc[1]) + Number(sc[2])) / 2)) : sc[1];
+    const w = str.match(/(\d+)(?:-(\d+))?-(g|oz|lb)\b/i);
+    if (w) { const n = w[2] ? Number(w[1]) / Number(w[2]) : Number(w[1]); const u = w[3].toLowerCase(); weightGrams = String(u === "g" ? n : u === "oz" ? n * 28.35 : n * 453.6); }
+  } else {
+    const frac = (x: string) => (x.includes("/") ? (() => { const [a, b] = x.split("/").map(Number); return b ? a / b : NaN; })() : parseFloat(x));
+    const sc = str.match(/([\d,]+)\s*seed/i); if (sc) seedCount = sc[1].replace(/,/g, "");
+    const oz = str.match(/([\d.\/]+)\s*oz/i), lb = str.match(/([\d.\/]+)\s*lb/i), g = str.match(/([\d.]+)\s*g\b/i);
+    if (oz) weightGrams = String(frac(oz[1]) * 28.35);
+    else if (lb) weightGrams = String(frac(lb[1]) * 453.6);
+    else if (g) weightGrams = String(parseFloat(g[1]));
+  }
+  return { seedCount, weightGrams };
+}
+
 /** WooCommerce variable products embed every size + price + stock in a JSON
  *  attribute. Parse it directly (accurate, no AI, no proxy). Returns null if the
  *  page isn't a WooCommerce variable product. */
@@ -92,23 +115,31 @@ function parseWooVariations(html: string): Record<string, string | boolean>[] | 
   if (!Array.isArray(variations) || !variations.length) return null;
   const title = (html.match(/<h1[^>]*product_title[^>]*>([^<]+)<\/h1>/i) || html.match(/property=["']og:title["'][^>]*content=["']([^"']+)["']/i) || [])[1] || "";
   const variety = title.replace(/\s*[|–—-]\s*[^|–—-]*$/, "").trim() || title.trim();
-  const frac = (s: string) => (s.includes("/") ? (() => { const [a, b] = s.split("/").map(Number); return b ? a / b : NaN; })() : parseFloat(s));
   const out = variations.map((v) => {
     const attrs = Object.values(v.attributes || {}).map((x) => String(x));
     const size = attrs.find((a) => /seed|oz|lb|gram|\bg\b|\bpk\b|\d/i.test(a)) || "";
     const organic = attrs.some((a) => /organic/i.test(a));
-    const sc = (size.match(/([\d,]+)\s*seed/i) || [])[1];
-    let weightGrams = "";
-    const oz = size.match(/([\d.\/]+)\s*oz/i), lb = size.match(/([\d.\/]+)\s*lb/i), g = size.match(/([\d.]+)\s*g\b/i);
-    if (oz) weightGrams = String(frac(oz[1]) * 28.35);
-    else if (lb) weightGrams = String(frac(lb[1]) * 453.6);
-    else if (g) weightGrams = String(parseFloat(g[1]));
+    const { seedCount, weightGrams } = parseSize(size);
     return {
-      variety, packLabel: size, seedCount: sc ? sc.replace(/,/g, "") : "", weightGrams, seedsPerGram: "",
+      variety, packLabel: size, seedCount, weightGrams, seedsPerGram: "",
       price: String(v.display_price ?? v.display_regular_price ?? ""),
       treated: false, organic, inStock: Boolean(v.is_in_stock), note: "",
     } as Record<string, string | boolean>;
   }).filter((o) => o.packLabel && o.price && o.price !== "undefined");
+
+  // Per-product seeds/gram: some vendors (Adaptive) state both a weight and an
+  // approximate seed count on one size ("1 g ~ 100 seeds"). Derive seeds/gram
+  // from that pair and use it to fill the seed count on weight-only sizes, so
+  // every size can normalize to cost per 1,000 seeds.
+  const both = out.find((o) => parseFloat(String(o.weightGrams)) > 0 && parseInt(String(o.seedCount), 10) > 0);
+  if (both) {
+    const spg = parseInt(String(both.seedCount), 10) / parseFloat(String(both.weightGrams));
+    for (const o of out) {
+      o.seedsPerGram = String(Math.round(spg));
+      const w = parseFloat(String(o.weightGrams));
+      if (!(parseInt(String(o.seedCount), 10) > 0) && w > 0) o.seedCount = String(Math.round(w * spg));
+    }
+  }
   return out.length ? out : null;
 }
 
