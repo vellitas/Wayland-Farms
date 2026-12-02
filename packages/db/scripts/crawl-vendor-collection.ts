@@ -95,23 +95,30 @@ async function main() {
   if (!vendor) throw new Error(`Vendor not found: ${vendorName}`);
 
   const origin = new URL(collectionUrl).origin;
-  const handles = new Set<string>();
+  const collectionPath = new URL(collectionUrl).pathname.toLowerCase();
+  // Non-product paths (nav, categories, account, blog, etc.) to exclude.
+  const STOP = /\/(vegetables|fruit|flower|herb|collections?|categor|cart|account|wishlist|login|register|sign|blog|articles?|news|pages?|search|gift|events?|location|request|rewards?|policies|about|contact|catalog|scs)\b/i;
+  // Product links: contain the crop keyword, not a nav/category path, shallow path (works
+  // for Shopify /products/x-pepper and root-level /x-pepper alike).
+  const paths = new Set<string>();
   for (let page = 1; page <= maxPages; page++) {
     const html = await get(`${collectionUrl}${collectionUrl.includes("?") ? "&" : "?"}page=${page}`);
     if (!html) break;
-    const found = [...new Set((html.match(/\/products\/[a-z0-9-]+/gi) || []).map((s) => s.replace(/\/products\//i, "").toLowerCase()))]
-      .filter((h) => h !== "gift-card" && (!keyword || h.includes(keyword)));
-    const before = handles.size;
-    found.forEach((h) => handles.add(h));
+    const hrefs = (html.match(/href=["']([^"']+)["']/gi) || []).map((m) => m.replace(/href=["']|["']/gi, ""));
+    const found = hrefs
+      .map((h) => { try { return new URL(h, origin).pathname.toLowerCase(); } catch { return ""; } })
+      .filter((p) => p && (!keyword || p.includes(keyword)) && !STOP.test(p) && p !== collectionPath && p.split("/").filter(Boolean).length <= 2 && !/gift-card/.test(p));
+    const before = paths.size;
+    found.forEach((p) => paths.add(p));
     await sleep(delayMs);
-    if (handles.size === before) break; // no new products: last page
+    if (paths.size === before) break; // no new products: last page (or vendor ignores ?page)
   }
-  const list = [...handles];
+  const list = [...paths];
   console.log(`Found ${list.length} ${crop} products in ${vendorName}. Crawling (rate-limited ${delayMs}ms)...`);
 
   let added = 0, skipped = 0, failed = 0, skippedExisting = 0;
-  for (const handle of list) {
-    const productUrl = `${origin}/products/${handle}`;
+  for (const path of list) {
+    const productUrl = origin + path;
     if (skipExisting) {
       const ex = await db.query.vendorOfferings.findFirst({ where: and(eq(schema.vendorOfferings.vendorId, vendor.id), eq(schema.vendorOfferings.url, productUrl)), columns: { id: true } });
       if (ex) { skippedExisting++; continue; } // already captured, don't re-fetch
@@ -145,8 +152,8 @@ async function main() {
           await db.insert(schema.vendorOfferings).values(row); added++;
         }
       }
-      console.log(`  ${handle}: ${offs.length} sizes`);
-    } catch (e) { failed++; console.log(`  ${handle}: FAILED ${(e as Error).message.slice(0, 60)}`); }
+      console.log(`  ${path}: ${offs.length} sizes`);
+    } catch (e) { failed++; console.log(`  ${path}: FAILED ${(e as Error).message.slice(0, 60)}`); }
     await sleep(delayMs);
   }
   console.log(`\nDone. ${added} new offerings added, ${skippedExisting} products already had data (skipped), ${skipped} skipped (no price), ${failed} pages failed.`);
