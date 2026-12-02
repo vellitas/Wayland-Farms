@@ -1,0 +1,138 @@
+import "../migrate/env";
+import { db, schema, eq, and, sql } from "../src/index";
+import Anthropic from "@anthropic-ai/sdk";
+
+/**
+ * Crawl a vendor collection/category page into the vendor product database.
+ * Reads the collection for product links, then visits each product page
+ * (RATE-LIMITED to avoid hammering the vendor) and uses Claude to normalize its
+ * sizes, prices, seeds-per-ounce, and in/out-of-stock into vendor_offerings.
+ * De-dupes on (vendor, variety, pack), so re-running refreshes prices/stock.
+ *
+ *   pnpm --filter @wayland/db exec tsx scripts/crawl-vendor-collection.ts \
+ *     "True Leaf Market" "https://trueleafmarket.com/collections/garden-peppers-seed" pepper [delayMs] [maxPages]
+ *
+ * Requires ANTHROPIC_API_KEY and DATABASE_URL.
+ */
+
+const client = new Anthropic();
+const MODEL = "claude-opus-4-8";
+const UA = "Mozilla/5.0 (compatible; WaylandFarmsSourcing/1.0; +https://waylandfarms.com)";
+
+const SCHEMA = {
+  type: "object", additionalProperties: false,
+  properties: {
+    offerings: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        properties: {
+          variety: { type: "string" }, packLabel: { type: "string" }, seedCount: { type: "string" },
+          weightGrams: { type: "string" }, seedsPerGram: { type: "string" }, price: { type: "string" },
+          treated: { type: "boolean" }, organic: { type: "boolean" }, inStock: { type: "boolean" }, note: { type: "string" },
+        },
+        required: ["variety", "packLabel", "seedCount", "weightGrams", "seedsPerGram", "price", "treated", "organic", "inStock", "note"],
+      },
+    },
+  },
+  required: ["offerings"],
+} as const;
+
+const SYSTEM = `You read ONE vendor seed product page and extract every purchasable size for that variety. Facts only from the page; never invent a price, count, or weight.
+- variety: the product's variety name (no vendor name, no size).
+- packLabel: each size exactly as listed ("Packet", "1 oz", "1/4 lb", "100 seeds").
+- weightGrams: weight in grams if the size is by weight (1 oz = 28.35 g, 1 lb = 453.6 g), else "".
+- seedCount: digits only if a seed count is stated for that size, else "".
+- seedsPerGram: if the page states seeds per ounce or per gram, convert to per gram (per oz / 28.35) and put the number here (applies to all sizes), else "".
+- price: USD price for that size, digits and decimal only, else "".
+- treated: true only if explicitly treated. organic: true only if stated organic.
+- inStock: true if that size is available, false if sold out / unavailable.
+- note: short flag if uncertain, else "". Never use em-dashes.`;
+
+function htmlToText(html: string): string {
+  return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#\d+;/g, " ")
+    .replace(/\s+/g, " ").trim().slice(0, 16000);
+}
+async function get(url: string): Promise<string> {
+  try { const r = await fetch(url, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "follow" }); return r.ok ? await r.text() : ""; }
+  catch { return ""; }
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function extract(vendorName: string, crop: string, pageText: string) {
+  const resp = await client.messages.create({
+    model: MODEL, max_tokens: 3000, thinking: { type: "adaptive" },
+    output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
+    system: [{ type: "text", text: SYSTEM }],
+    messages: [{ role: "user", content: `Vendor: ${vendorName}\nCrop: ${crop}\n\nPage:\n${pageText}` }],
+  });
+  const b = resp.content.find((x) => x.type === "text");
+  if (!b || b.type !== "text") return [];
+  return (JSON.parse(b.text).offerings ?? []) as Record<string, string | boolean>[];
+}
+
+async function main() {
+  const [vendorName, collectionUrl, crop = "", delayStr, maxStr] = process.argv.slice(2);
+  if (!vendorName || !collectionUrl) throw new Error('Usage: "Vendor Name" <collectionUrl> <crop> [delayMs] [maxPages]');
+  const delayMs = Number(delayStr) || 2000;
+  const maxPages = Number(maxStr) || 10;
+  const keyword = (crop || "").toLowerCase();
+
+  const vendor = await db.query.vendors.findFirst({ where: eq(schema.vendors.name, vendorName), columns: { id: true } });
+  if (!vendor) throw new Error(`Vendor not found: ${vendorName}`);
+
+  const origin = new URL(collectionUrl).origin;
+  const handles = new Set<string>();
+  for (let page = 1; page <= maxPages; page++) {
+    const html = await get(`${collectionUrl}${collectionUrl.includes("?") ? "&" : "?"}page=${page}`);
+    if (!html) break;
+    const found = [...new Set((html.match(/\/products\/[a-z0-9-]+/gi) || []).map((s) => s.replace(/\/products\//i, "").toLowerCase()))]
+      .filter((h) => h !== "gift-card" && (!keyword || h.includes(keyword)));
+    const before = handles.size;
+    found.forEach((h) => handles.add(h));
+    await sleep(delayMs);
+    if (handles.size === before) break; // no new products: last page
+  }
+  const list = [...handles];
+  console.log(`Found ${list.length} ${crop} products in ${vendorName}. Crawling (rate-limited ${delayMs}ms)...`);
+
+  let added = 0, skipped = 0, failed = 0;
+  for (const handle of list) {
+    const text = htmlToText(await get(`${origin}/products/${handle}`));
+    if (text.length < 200) { failed++; await sleep(delayMs); continue; }
+    try {
+      const offs = await extract(vendorName, crop, text);
+      for (const o of offs) {
+        const variety = String(o.variety || "").trim();
+        const packLabel = String(o.packLabel || "").trim();
+        const priceCents = Math.round((parseFloat(String(o.price)) || 0) * 100);
+        if (!variety || !packLabel || priceCents <= 0) { skipped++; continue; }
+        const existing = await db.query.vendorOfferings.findFirst({
+          where: and(eq(schema.vendorOfferings.vendorId, vendor.id), eq(schema.vendorOfferings.variety, variety), eq(schema.vendorOfferings.packLabel, packLabel)),
+          columns: { id: true },
+        });
+        const seedCount = parseInt(String(o.seedCount).replace(/[^0-9]/g, ""), 10);
+        const weightGrams = parseFloat(String(o.weightGrams));
+        const seedsPerGram = parseFloat(String(o.seedsPerGram));
+        const row = {
+          vendorId: vendor.id, variety, crop: crop || null, url: `${origin}/products/${handle}`, packLabel,
+          seedCount: Number.isFinite(seedCount) && seedCount > 0 ? seedCount : null,
+          weightGrams: Number.isFinite(weightGrams) && weightGrams > 0 ? weightGrams : null,
+          seedsPerGram: Number.isFinite(seedsPerGram) && seedsPerGram > 0 ? seedsPerGram : null,
+          priceCents, untreated: !o.treated, organic: Boolean(o.organic), inStock: Boolean(o.inStock), lastCheckedAt: new Date(),
+        };
+        if (existing) {
+          await db.update(schema.vendorOfferings).set({ priceCents, inStock: row.inStock, updatedAt: new Date(), lastCheckedAt: new Date() }).where(eq(schema.vendorOfferings.id, existing.id));
+        } else {
+          await db.insert(schema.vendorOfferings).values(row); added++;
+        }
+      }
+      console.log(`  ${handle}: ${offs.length} sizes`);
+    } catch (e) { failed++; console.log(`  ${handle}: FAILED ${(e as Error).message.slice(0, 60)}`); }
+    await sleep(delayMs);
+  }
+  console.log(`\nDone. ${added} new offerings added, ${skipped} skipped (no price), ${failed} pages failed.`);
+}
+
+main().then(() => process.exit(0)).catch((e) => { console.error("FAILED:", e.message); process.exit(1); });

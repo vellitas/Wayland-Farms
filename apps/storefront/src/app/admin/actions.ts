@@ -788,6 +788,52 @@ export async function setOfferingStock(id: string, inStock: boolean): Promise<vo
   revalidatePath("/admin/sourcing");
 }
 
+/**
+ * Promote a vendor offering into the Wayland catalog: create a draft product from
+ * its variety and link every size this vendor offers for that variety to it, so
+ * the buy plan and margins can use them. Returns the new product to finish.
+ */
+export async function promoteOfferingToCatalog(offeringId: string): Promise<{ ok: boolean; error?: string; productId?: string; productName?: string }> {
+  await requireAdmin();
+  const off = await db.query.vendorOfferings.findFirst({
+    where: eq(schema.vendorOfferings.id, offeringId),
+    columns: { variety: true, url: true, vendorId: true, productId: true, organic: true },
+  });
+  if (!off) return { ok: false, error: "Offering not found." };
+  if (off.productId) return { ok: false, error: "This variety is already linked to a product." };
+  const vendor = await db.query.vendors.findFirst({ where: eq(schema.vendors.id, off.vendorId), columns: { name: true } });
+
+  const name = off.variety.trim();
+  let slug = slugify(name) || "product";
+  for (let n = 2; n < 60; n++) {
+    const ex = await db.query.products.findFirst({ where: eq(schema.products.slug, slug), columns: { id: true } });
+    if (!ex) break;
+    slug = `${slugify(name)}-${n}`;
+  }
+  let sku = ("SRC-" + slugify(name)).toUpperCase().slice(0, 40);
+  for (let n = 2; n < 60; n++) {
+    const ex = await db.query.products.findFirst({ where: eq(schema.products.sku, sku), columns: { id: true } });
+    if (!ex) break;
+    sku = (`SRC-${slugify(name)}-${n}`).toUpperCase().slice(0, 40);
+  }
+
+  const [prod] = await db.insert(schema.products).values({
+    sku, name, slug, enabled: false, organic: Boolean(off.organic),
+    supplier: vendor?.name ?? null, supplierUrl: off.url ?? null,
+  }).returning({ id: schema.products.id });
+  if (!prod) return { ok: false, error: "Could not create the product." };
+
+  await db.insert(schema.variants).values({ productId: prod.id, sku, name: "Default", priceCents: 0, stock: 0 });
+  // Link every size this vendor offers for the variety to the new product.
+  await db.update(schema.vendorOfferings)
+    .set({ productId: prod.id, updatedAt: new Date() })
+    .where(and(eq(schema.vendorOfferings.vendorId, off.vendorId), eq(schema.vendorOfferings.variety, off.variety)));
+
+  revalidatePath("/admin/sourcing");
+  revalidatePath("/admin/products");
+  return { ok: true, productId: prod.id, productName: name };
+}
+
 export async function deleteVendorOffering(id: string): Promise<void> {
   await requireAdmin();
   await db.delete(schema.vendorOfferings).where(eq(schema.vendorOfferings.id, id));

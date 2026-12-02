@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import type { OfferingRow } from "@/lib/sourcing";
 import { normalizeSeedCount, costPer1000Cents, parsePack, PACKET_MAX_SEEDS } from "@/lib/sourcing-math";
 import { formatPrice } from "@/lib/format";
 import type { ProposalRow } from "@/lib/sourcing";
-import { addVendorOffering, deleteVendorOffering, setOfferingStock, linkOffering, importOfferingsDraft, addVendorOfferingsBatch, acceptOfferingProposal, dismissOfferingProposal, createVendor, type OfferingInput, type VendorInput } from "../actions";
+import { addVendorOffering, deleteVendorOffering, setOfferingStock, linkOffering, importOfferingsDraft, addVendorOfferingsBatch, acceptOfferingProposal, dismissOfferingProposal, createVendor, promoteOfferingToCatalog, type OfferingInput, type VendorInput } from "../actions";
 
 type Vendor = { id: string; name: string; sellsByWeight: boolean; freeShipThresholdCents: number | null; notes: string | null };
 type Product = { id: string; name: string };
@@ -34,6 +35,7 @@ function ProductPicker({ products, value, onChange, className }: { products: Pro
 }
 
 export function SourcingManager({ vendors, products, offerings, proposals }: { vendors: Vendor[]; products: Product[]; offerings: OfferingRow[]; proposals: ProposalRow[] }) {
+  const router = useRouter();
   const [form, setForm] = useState<OfferingInput>({ ...EMPTY, vendorId: vendors[0]?.id ?? "" });
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<string | null>(null);
@@ -129,6 +131,16 @@ export function SourcingManager({ vendors, products, offerings, proposals }: { v
       } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
     });
 
+  const promote = (offeringId: string) =>
+    start(async () => {
+      setErr(null); setBusy(offeringId);
+      try {
+        const res = await promoteOfferingToCatalog(offeringId);
+        if (!res.ok) { setErr(res.error ?? "Could not add to stock."); return; }
+        router.push(`/admin/products/${res.productId}/edit`);
+      } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
+    });
+
   const acceptProposal = (p: ProposalRow) =>
     start(async () => { setBusy(p.id); try { await acceptOfferingProposal(p.id); } finally { setBusy(null); } });
   const dismissProposal = (p: ProposalRow) =>
@@ -155,10 +167,15 @@ export function SourcingManager({ vendors, products, offerings, proposals }: { v
         const eligible = rows
           .filter((r) => r.costPer1000Cents != null && !r.isPacket && r.untreated && r.inStock)
           .sort((a, b) => (a.costPer1000Cents ?? 0) - (b.costPer1000Cents ?? 0) || a.preferenceRank - b.preferenceRank);
+        const linkedRow = rows.find((r) => r.productId);
         return {
           variety: rows[0]!.variety,
           rows: rows.slice().sort((a, b) => (a.costPer1000Cents ?? Infinity) - (b.costPer1000Cents ?? Infinity)),
           bestId: eligible[0]?.id,
+          firstId: rows[0]!.id,
+          linked: Boolean(linkedRow),
+          productId: linkedRow?.productId ?? null,
+          productName: linkedRow?.productName ?? null,
         };
       })
       .sort((a, b) => a.variety.localeCompare(b.variety));
@@ -399,7 +416,16 @@ export function SourcingManager({ vendors, products, offerings, proposals }: { v
           <div className="space-y-5">
             {groups.map((g) => (
               <div key={g.variety} className="overflow-hidden rounded-xl border border-sand bg-white">
-                <div className="border-b border-sand bg-cream/40 px-4 py-2 text-sm font-medium text-forest">{g.variety}</div>
+                <div className="flex items-center justify-between gap-3 border-b border-sand bg-cream/40 px-4 py-2 text-sm">
+                  <span className="font-medium text-forest">{g.variety}</span>
+                  {g.linked ? (
+                    <a href={`/admin/products/${g.productId}/edit`} className="text-xs text-moss-600 hover:underline">In stock: {g.productName} ↗</a>
+                  ) : (
+                    <button onClick={() => promote(g.firstId)} disabled={working} className="rounded-full bg-moss px-3 py-1 text-xs font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50">
+                      {busy === g.firstId ? "Adding…" : "Add to Wayland stock"}
+                    </button>
+                  )}
+                </div>
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-sand text-left text-xs uppercase tracking-wide text-stone">
