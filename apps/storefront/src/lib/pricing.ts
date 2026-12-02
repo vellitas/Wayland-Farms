@@ -21,6 +21,7 @@ export const MARGIN_TARGET_PCT = 0.65; // floor margin after packaging + fees
 export const MARKET_FLOOR_CENTS = 499; // no selling packet should sit below this
 export const DEMAND_TARGET_CENTS = 649; // target for proven sellers (below Amazon WTP to stay keen online)
 export const STRONG_SELLER_UNITS = 10; // all-time units that mark a proven seller (ranked first, higher target)
+export const MARGIN_PRICE_CEILING_CENTS = 999; // never propose a cost-based raise above this; higher = bad (small-pack) cost data
 export const PACKET_CEILING_CENTS = 1500; // above this we treat it as bulk, not a packet: only the margin rule applies
 const ASSUMED_MONTHS_HISTORY = 24; // the catalog carries ~2 years of Ecwid sales; use it to estimate run-rate
 const MIN_RAISE_CENTS = 25; // ignore trivially small proposed changes
@@ -100,10 +101,14 @@ export async function getPricingSuggestions(): Promise<{
     let target = r.price;
     let rule: PricingRule | null = null;
 
-    // 1. Below target margin (only when we know cost). Hard fix, not step-capped.
+    // 1. Below target margin (only when we know cost). We only propose a
+    // cost-based raise up to a sane market ceiling: when the unit cost is a small
+    // retail pack (not bulk), hitting target margin would require an absurd
+    // above-market price, so we skip it rather than recommend it. Those are a
+    // sourcing-cost problem (fix via bulk), not a pricing opportunity.
     if (cost != null) {
       const floor = marginFloorCents(cost);
-      if (floor > target) {
+      if (floor > target && floor <= MARGIN_PRICE_CEILING_CENTS) {
         target = floor;
         rule = "below_margin";
       }
