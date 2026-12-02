@@ -211,12 +211,14 @@ function shopifyOfferings(prod: Record<string, unknown>): Record<string, string 
     const thou = packLabel.match(/([\d.]+)\s*M\b/i);
     if (sd) seedCount = sd[1].replace(/,/g, "");
     else if (thou) seedCount = String(Math.round(parseFloat(thou[1]) * 1000));
-    else { const s2 = packLabel.match(/([\d,]+)\s*seed/i); if (s2) seedCount = s2[1].replace(/,/g, ""); }
+    // Count labels incl. "100+ Seeds", "1000 Pcs", "50 ct".
+    else { const s2 = packLabel.match(/([\d,]+)\s*\+?\s*(?:seeds?|pcs?|ct|count)\b/i); if (s2) seedCount = s2[1].replace(/,/g, ""); }
     const oz = packLabel.match(/([\d.\/]+)\s*oz/i), lb = packLabel.match(/([\d.\/]+)\s*lb/i), g = packLabel.match(/([\d.]+)\s*g\b/i);
     if (oz) weightGrams = String(frac(oz[1]) * 28.35);
     else if (lb) weightGrams = String(frac(lb[1]) * 453.6);
     else if (g) weightGrams = String(parseFloat(g[1]));
-    else if (!seedCount && Number(v.grams) > 0) weightGrams = String(v.grams);
+    // NOTE: deliberately NOT falling back to Shopify's variant.grams here, that is
+    // the SHIPPING weight (packaging), not seed weight, and wrecks normalization.
     return {
       variety, packLabel, seedCount, weightGrams, seedsPerGram: "",
       price: String(v.price ?? ""), treated, organic, inStock: Boolean(v.available), note: "",
