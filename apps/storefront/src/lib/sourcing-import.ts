@@ -22,6 +22,7 @@ export type ExtractedOffering = {
   price: string; // USD, "" if not stated
   treated: boolean; // true only if explicitly treated
   organic: boolean;
+  inStock: boolean; // false if that size is sold out
   url: string;
   note: string;
 };
@@ -45,10 +46,11 @@ const SCHEMA = {
           price: { type: "string" },
           treated: { type: "boolean" },
           organic: { type: "boolean" },
+          inStock: { type: "boolean" },
           url: { type: "string" },
           note: { type: "string" },
         },
-        required: ["variety", "crop", "packLabel", "seedCount", "weightGrams", "seedsPerGram", "price", "treated", "organic", "url", "note"],
+        required: ["variety", "crop", "packLabel", "seedCount", "weightGrams", "seedsPerGram", "price", "treated", "organic", "inStock", "url", "note"],
       },
     },
   },
@@ -68,6 +70,7 @@ Rules:
 - crop: the crop type in lowercase ("pepper", "tomato", "corn", ...), inferred from the variety.
 - treated: true ONLY if the listing explicitly says the seed is treated/fungicide-treated. Default false.
 - organic: true only if the listing states organic.
+- inStock: true if that specific size is available; false if the page marks that size sold out / out of stock / unavailable.
 - url: the product URL if present in the content, else "".
 - note: a short flag for anything uncertain or worth checking, else "".
 - NEVER use em-dashes.`;

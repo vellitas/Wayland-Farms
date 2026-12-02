@@ -837,7 +837,7 @@ export async function importOfferingsDraft(vendorId: string, cropHint: string, s
     price: o.price,
     untreated: !o.treated,
     organic: o.organic,
-    inStock: true,
+    inStock: o.inStock,
   }));
   return { drafts, notes };
 }
