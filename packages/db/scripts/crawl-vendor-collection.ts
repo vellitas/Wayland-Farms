@@ -197,12 +197,15 @@ function shopifyOfferings(prod: Record<string, unknown>): Record<string, string 
   const tags = Array.isArray(prod.tags) ? (prod.tags as string[]).join(" ") : String(prod.tags || "");
   const hay = `${title} ${tags}`;
   const organic = /organic/i.test(hay);
-  const treated = /\btreated\b/i.test(hay) && !/untreated/i.test(hay);
+  // Treatment/coating is often a VARIANT option (e.g. Harris "1/4 lb / TREATED",
+  // "FILM COATED / FARMORE"), so judge it per variant including the size label.
+  const isTreated = (txt: string) => (/\btreated\b/i.test(txt) || /\b(film ?coat|coated|farmore|pelleted|thiram|fungicide)\b/i.test(txt)) && !/untreated/i.test(txt);
   const frac = (s: string) => (s.includes("/") ? (() => { const [a, b] = s.split("/").map(Number); return b ? a / b : NaN; })() : parseFloat(s));
   const variants = (prod.variants as Record<string, unknown>[] | undefined) ?? [];
   return variants.map((v) => {
     const label = String(v.title || "").trim();
     const packLabel = label === "Default Title" || !label ? (titleSize ? titleSize.replace(/\.$/, "").trim() : "Each") : label;
+    const treated = isTreated(`${hay} ${packLabel}`);
     let seedCount = "", weightGrams = "";
     const sd = packLabel.match(/([\d,]+)\s*SD\b/i);
     const thou = packLabel.match(/([\d.]+)\s*M\b/i);
