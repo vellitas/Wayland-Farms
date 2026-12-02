@@ -439,6 +439,9 @@ async function main() {
         const dedicated = !!keyword && collectionPath.includes(keyword);
         found = (html.match(/href=["']([^"']+)["']/gi) || []).map((m) => m.replace(/href=["']|["']/gi, ""))
           .map(toPath)
+          // Shopify sometimes nests the product under the collection
+          // (/collections/x/products/y); normalize to the canonical /products/y.
+          .map((p) => { const m = p.match(/\/products\/[a-z0-9_-]+/i); return m ? m[0] : p; })
           .filter((p) => p && (!keyword || p.includes(keyword) || (dedicated && p.includes("/products/"))) && !STOP.test(p) && p !== collectionPath && p.split("/").filter(Boolean).length <= 2 && !/gift-card/.test(p));
       }
       const before = paths.size;
