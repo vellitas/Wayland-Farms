@@ -148,12 +148,9 @@ function parseWooVariations(html: string): Record<string, string | boolean>[] | 
  *  it directly, no AI and no per-product fetch. Shopify rate-limits this endpoint,
  *  so we back off on 429. Headless Shopify (e.g. True Leaf) returns nothing, so the
  *  caller falls through to the HTML crawl. */
-async function fetchShopifyProducts(collectionUrl: string, delayMs: number): Promise<Record<string, unknown>[] | null> {
-  const m = collectionUrl.match(/^(https?:\/\/[^/]+)\/collections\/([^/?#]+)/i);
-  if (!m) return null;
-  const endpoint = `${m[1]}/collections/${m[2]}/products.json`;
+async function paginateShopify(endpoint: string, delayMs: number): Promise<Record<string, unknown>[] | null> {
   const all: Record<string, unknown>[] = [];
-  for (let page = 1; page <= 25; page++) {
+  for (let page = 1; page <= 30; page++) {
     let body = "";
     for (let attempt = 0; attempt < 8; attempt++) {
       try {
@@ -170,6 +167,17 @@ async function fetchShopifyProducts(collectionUrl: string, delayMs: number): Pro
     await sleep(delayMs);
   }
   return all.length ? all : null;
+}
+async function fetchShopifyProducts(collectionUrl: string, delayMs: number): Promise<Record<string, unknown>[] | null> {
+  const m = collectionUrl.match(/^(https?:\/\/[^/]+)\/collections\/([^/?#]+)/i);
+  if (!m) return null;
+  return paginateShopify(`${m[1]}/collections/${m[2]}/products.json`, delayMs);
+}
+/** Keyword -> title matcher for store-wide feeds (pepper also matches chile/chili). */
+function cropTitleMatcher(keyword: string): RegExp {
+  if (keyword === "pepper") return /pepper|chil[ei]/i;
+  if (keyword === "tomato") return /tomato/i;
+  return new RegExp(keyword || ".", "i");
 }
 
 /** Map a Shopify product's variants to our offering rows. Seed-trade size codes:
@@ -329,6 +337,26 @@ async function main() {
   // Product links: contain the crop keyword, not a nav/category path, shallow path (works
   // for Shopify /products/x-pepper and root-level /x-pepper alike).
   const toPath = (h: string) => { try { return new URL(h, origin).pathname.toLowerCase(); } catch { return ""; } };
+  // Store-wide Shopify feed: for vendors with no per-crop collection (e.g. Organic
+  // India), pass the root /products.json and we keep only titles matching the crop.
+  if (/\/products\.json(\?|$)/i.test(collectionUrl)) {
+    const prods = await paginateShopify(collectionUrl.replace(/\?.*$/, ""), delayMs);
+    if (prods && prods.length) {
+      const kw = cropTitleMatcher(keyword);
+      const sel = prods.filter((p) => kw.test(String(p.title || "")));
+      console.log(`Found ${sel.length} ${crop} products in ${vendorName} (store-wide products.json, ${prods.length} total). Importing...`);
+      let added = 0, skipped = 0;
+      for (const p of sel) {
+        const url = `${origin}/products/${String(p.handle || "")}`;
+        for (const o of shopifyOfferings(p)) { const s = await saveOffering(vendor.id, crop, url, o); if (s === "added") added++; else if (s === "skipped") skipped++; }
+      }
+      console.log(`\nDone. ${added} new offerings added, ${skipped} skipped (no price).`);
+      return;
+    }
+    console.log("Store-wide products.json returned nothing.");
+    return;
+  }
+
   // Shopify fast path: pull the collection's products.json (clean structured
   // variants, no AI, no per-product fetch). Headless Shopify returns nothing, so
   // we fall through to the HTML crawl below.
