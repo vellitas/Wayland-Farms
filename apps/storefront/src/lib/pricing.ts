@@ -65,9 +65,13 @@ export type PricingSuggestion = {
   monthlyUpsideCents: number;
   // Bulk sourcing context (null when no bulk source matched this variety).
   bulkCostPer1000Cents: number | null;
-  recommendedPacketSeeds: number | null;
   bulkVendor: string | null;
   bulkMatchType: "exact" | "species" | null;
+  // Packet recommendation: "count" (small seeds) carries seeds + a weigh-to-pack
+  // weight; "weight" (large seeds: beans, corn, squash) means sell by the ounce.
+  packetMode: "count" | "weight" | null;
+  packetSeeds: number | null;
+  packetWeightGrams: number | null;
 };
 
 export async function getPricingSuggestions(): Promise<{
@@ -150,6 +154,7 @@ export async function getPricingSuggestions(): Promise<{
     const monthlyUnits = r.units30d > 0 ? r.units30d : r.units / ASSUMED_MONTHS_HISTORY;
     const monthlyUpsideCents = Math.max(0, Math.round(perUnitDeltaCents * monthlyUnits));
 
+    const bc = bulk.get(r.id);
     suggestions.push({
       id: r.id,
       name: r.name,
@@ -164,10 +169,12 @@ export async function getPricingSuggestions(): Promise<{
       currentMarginCents: cost != null ? curM.marginCents : null,
       suggestedMarginCents: cost != null ? newM.marginCents : null,
       monthlyUpsideCents,
-      bulkCostPer1000Cents: bulk.get(r.id)?.costPer1000Cents ?? null,
-      recommendedPacketSeeds: bulk.get(r.id)?.recommendedSeeds ?? null,
-      bulkVendor: bulk.get(r.id)?.vendorName ?? null,
-      bulkMatchType: bulk.get(r.id)?.matchType ?? null,
+      bulkCostPer1000Cents: bc?.costPer1000Cents ?? null,
+      bulkVendor: bc?.vendorName ?? null,
+      bulkMatchType: bc?.matchType ?? null,
+      packetMode: bc?.packet.mode ?? null,
+      packetSeeds: bc?.packet.mode === "count" ? bc.packet.seeds : null,
+      packetWeightGrams: bc?.packet.mode === "count" ? bc.packet.weightGrams : null,
     });
   }
 

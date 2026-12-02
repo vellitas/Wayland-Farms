@@ -1,5 +1,5 @@
 import { db, sql } from "@wayland/db";
-import { recommendedPacketSeeds } from "./packet-policy";
+import { recommendedPacket, type PacketRec } from "./packet-policy";
 
 /**
  * Connects the sourcing database (vendor_offerings, priced per 1,000 seeds) to our
@@ -28,11 +28,18 @@ const SPECIES = ["ground cherry", "sweet pea", "hyacinth bean", "bells of irelan
   "marigold", "zinnia", "sunflower", "cosmos", "nasturtium", "poppy", "calendula", "aster", "celosia", "amaranth", "columbine", "pansy", "viola", "milkweed", "castor", "cockscomb", "pincushion", "blazingstar", "primrose", "hollyhock", "snapdragon", "salvia", "gomphrena", "drumstick",
   "cucumber", "celeriac", "celery", "carrot", "corn", "squash", "eggplant", "watermelon", "melon", "arugula", "lettuce", "kale", "radish", "beet", "spinach", "broccoli", "cabbage", "onion", "okra", "pumpkin", "gourd", "tomatillo", "bean", "pea"];
 function speciesOf(s: string): string | null { const n = s.toLowerCase(); for (const sp of SPECIES) if (new RegExp(`\\b${sp}\\b`).test(n)) return sp; return null; }
+// Species for packet sizing (includes pepper/tomato, which the match normalizer strips).
+function packetSpecies(name: string): string | null {
+  const n = name.toLowerCase();
+  if (/\b(pepper|chile|chili)\b/.test(n)) return "pepper";
+  if (/\btomato\b/.test(n)) return "tomato";
+  return speciesOf(name);
+}
 
 export type BulkCost = {
   costPer1000Cents: number;
   vendorName: string;
-  recommendedSeeds: number;
+  packet: PacketRec; // by count (small seeds) or by weight (large seeds)
   matchType: "exact" | "species";
 };
 
@@ -70,9 +77,9 @@ export async function getBulkCostByProduct(): Promise<Map<string, BulkCost>> {
     let matchType: "exact" | "species" = "exact";
     if (!hit) { const sp = speciesOf(p.name); const s = sp ? bySpecies.get(sp) : undefined; if (s) { hit = s; matchType = "species"; } }
     if (!hit) continue;
-    const rec = recommendedPacketSeeds(hit.c);
-    if (rec == null) continue;
-    map.set(p.id, { costPer1000Cents: hit.c, vendorName: hit.v, recommendedSeeds: rec, matchType });
+    const packet = recommendedPacket(hit.c, packetSpecies(p.name));
+    if (packet == null) continue;
+    map.set(p.id, { costPer1000Cents: hit.c, vendorName: hit.v, packet, matchType });
   }
   return map;
 }
