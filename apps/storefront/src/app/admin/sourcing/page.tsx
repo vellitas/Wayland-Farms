@@ -98,8 +98,14 @@ function BuyPlanSection({ plan }: { plan: BuyPlan }) {
                         </div>
                         {!it.exact && <p className="text-xs text-stone">vendor sells: {it.offeringVariety} — confirm the exact variety before ordering</p>}
                       </td>
-                      <td className="py-1.5 text-right text-stone">{it.packLabel ?? `${it.seedCount ?? "?"} seeds`}</td>
-                      <td className="py-1.5 pl-4 text-right">{formatPrice(it.priceCents)}</td>
+                      <td className="py-1.5 text-right text-stone">
+                        {it.packsToBuy > 1 ? `${it.packsToBuy} × ` : ""}{it.packLabel ?? `${it.seedCount ?? "?"} seeds`}
+                        <span className="block text-[11px] text-stone/70">refill ~{it.targetPackets} packets</span>
+                      </td>
+                      <td className="py-1.5 pl-4 text-right">
+                        {formatPrice(it.priceCents)}
+                        {it.packsToBuy > 1 && <span className="block text-[11px] text-stone/70">{formatPrice(it.packPriceCents)} ea</span>}
+                      </td>
                       <td className="py-1.5 pl-4 text-right text-stone">{it.costPer1000Cents != null ? `${formatPrice(it.costPer1000Cents)}/k` : ""}</td>
                     </tr>
                   ))}

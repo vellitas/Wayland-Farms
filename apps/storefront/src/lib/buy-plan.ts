@@ -11,7 +11,14 @@ import { normalizeSeedCount, costPer1000Cents, speciesOf, sameVariety } from "./
 
 export const LOW_STOCK = 5;
 export const MIN_DEMAND = 5; // combined units to be worth restocking
-export const MIN_BULK_SEEDS = 500; // below this is a packet, not a restock source
+export const MIN_BULK_SEEDS = 250; // smallest offering we treat as a restock source (not a 10-seed retail packet)
+// Restock SIZING. We buy enough seed to refill a modest number of our own PACKETS,
+// then pick the pack + quantity that covers that for the lowest total cost, rather
+// than the cheapest sack. Target packets scale with demand but are floored and
+// capped so a small seller never gets an institutional (25 lb) suggestion.
+export const RESTOCK_MIN_PACKETS = 10;
+export const RESTOCK_MAX_PACKETS = 50;
+export const DEFAULT_PACKET_SEEDS = 25; // when a product has no packet seed count on file
 
 export type BuyItem = {
   productId: string;
@@ -22,8 +29,12 @@ export type BuyItem = {
   offeringId: string;
   vendorName: string;
   packLabel: string | null;
-  seedCount: number | null;
-  priceCents: number;
+  seedCount: number | null;   // seeds in ONE pack of the chosen offering
+  packsToBuy: number;         // how many of that pack to buy
+  packPriceCents: number;     // price of ONE pack
+  priceCents: number;         // LINE total = packsToBuy x packPriceCents
+  seedsNeeded: number;        // target seeds for this restock
+  targetPackets: number;      // packets of ours this restock refills
   costPer1000Cents: number | null;
   offeringVariety: string;
   exact: boolean; // false = same-species proxy (confirm the variety before ordering)
@@ -69,15 +80,17 @@ export async function getBuyPlan(): Promise<BuyPlan> {
     select p.id, p.name,
       coalesce(st.stock, 0)::int stock,
       (coalesce(oi.units, 0) + coalesce(p.amazon_units, 0))::int demand,
-      coalesce(wl.n, 0)::int waitlist
+      coalesce(wl.n, 0)::int waitlist,
+      coalesce(ps.seeds, ${DEFAULT_PACKET_SEEDS})::int packet_seeds
     from products p
     join (select product_id, min(stock) stock from variants group by product_id) st on st.product_id = p.id
+    left join (select product_id, max(seed_count) seeds from variants where seed_count is not null group by product_id) ps on ps.product_id = p.id
     left join (select product_id, sum(quantity) units from order_items group by product_id) oi on oi.product_id = p.id
     left join (select product_id, count(*) n from stock_notifications where notified_at is null group by product_id) wl on wl.product_id = p.id
     where p.enabled = true and coalesce(st.stock, 0) <= ${LOW_STOCK}
       and ((coalesce(oi.units, 0) + coalesce(p.amazon_units, 0)) >= ${MIN_DEMAND} or coalesce(wl.n, 0) > 0)
     order by (coalesce(oi.units, 0) + coalesce(p.amazon_units, 0)) desc`)) as unknown as {
-    id: string; name: string; stock: number; demand: number; waitlist: number;
+    id: string; name: string; stock: number; demand: number; waitlist: number; packet_seeds: number;
   }[];
 
   if (candidates.length === 0) return { orders: [], totalCents: 0, unsourced: [], candidates: 0 };
@@ -139,26 +152,35 @@ export async function getBuyPlan(): Promise<BuyPlan> {
       });
       continue;
     }
-    // Best = lowest cost per 1,000 seeds, tiebreak by vendor preference.
+    // How many seeds to buy: enough to refill a modest number of OUR packets
+    // (scaled to demand, floored and capped), measured in our own packet size.
+    const targetPackets = Math.min(RESTOCK_MAX_PACKETS, Math.max(RESTOCK_MIN_PACKETS, c.demand));
+    const seedsNeeded = targetPackets * (c.packet_seeds || DEFAULT_PACKET_SEEDS);
+
+    // Pick the offering + whole-pack quantity that covers the need for the LOWEST
+    // TOTAL cost (not the cheapest per seed, which just picks the biggest sack).
+    // Tiebreak: fewest packs, then least leftover, then vendor preference.
     const scored = opts
       .map((o) => {
-        const seeds = normalizeSeedCount({ seedCount: o.seed_count, weightGrams: o.weight_grams, seedsPerGram: o.seeds_per_gram, crop: o.crop });
-        return { o, seeds, per1000: costPer1000Cents(o.price_cents, seeds) };
+        const seeds = normalizeSeedCount({ seedCount: o.seed_count, weightGrams: o.weight_grams, seedsPerGram: o.seeds_per_gram, crop: o.crop }) ?? 0;
+        const packs = seeds > 0 ? Math.max(1, Math.ceil(seedsNeeded / seeds)) : 1;
+        return { o, seeds, packs, lineTotal: packs * o.price_cents, leftover: packs * seeds - seedsNeeded, per1000: costPer1000Cents(o.price_cents, seeds) };
       })
-      .sort((a, b) => (a.per1000 ?? Infinity) - (b.per1000 ?? Infinity) || a.o.preference_rank - b.o.preference_rank);
+      .sort((a, b) => a.lineTotal - b.lineTotal || a.packs - b.packs || a.leftover - b.leftover || a.o.preference_rank - b.o.preference_rank);
     const best = scored[0]!;
     const o = best.o;
 
     const item: BuyItem = {
       productId: c.id, productName: c.name, stock: c.stock, demand: c.demand, waitlist: c.waitlist,
       offeringId: o.id, vendorName: o.vendor_name, packLabel: o.pack_label, seedCount: best.seeds,
-      priceCents: o.price_cents, costPer1000Cents: best.per1000,
+      packsToBuy: best.packs, packPriceCents: o.price_cents, priceCents: best.lineTotal,
+      seedsNeeded, targetPackets, costPer1000Cents: best.per1000,
       offeringVariety: o.variety, exact: sameVariety(o.variety, c.name),
     };
     const existing = orders.get(o.vendor_id);
-    if (existing) { existing.items.push(item); existing.subtotalCents += o.price_cents; }
+    if (existing) { existing.items.push(item); existing.subtotalCents += best.lineTotal; }
     else orders.set(o.vendor_id, {
-      vendorId: o.vendor_id, vendorName: o.vendor_name, items: [item], subtotalCents: o.price_cents,
+      vendorId: o.vendor_id, vendorName: o.vendor_name, items: [item], subtotalCents: best.lineTotal,
       freeShipThresholdCents: o.free_ship_threshold_cents, freeShipMet: false, gapCents: 0,
     });
   }
