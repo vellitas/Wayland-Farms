@@ -19,7 +19,10 @@ export function ProductCard({ product }: { product: Product }) {
             className="object-cover transition duration-500 group-hover:scale-105"
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-stone">No image</div>
+          <div className="flex h-full flex-col items-center justify-center gap-1 text-stone">
+            <span className="text-2xl" aria-hidden>🌱</span>
+            <span className="text-xs font-medium">Photo coming soon</span>
+          </div>
         )}
         {!product.inStock && (
           <span className="absolute left-3 top-3 rounded-full bg-ink/80 px-2.5 py-1 text-xs font-medium text-cream">

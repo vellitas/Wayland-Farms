@@ -120,7 +120,10 @@ export default async function ProductPage({
                 priority
               />
             ) : (
-              <div className="flex h-full items-center justify-center text-stone">No image</div>
+              <div className="flex h-full flex-col items-center justify-center gap-2 text-stone">
+                <span className="text-4xl" aria-hidden>🌱</span>
+                <span className="text-sm font-medium">Photo coming soon</span>
+              </div>
             )}
           </div>
         </div>
