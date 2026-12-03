@@ -38,6 +38,7 @@ export type BuyItem = {
   costPer1000Cents: number | null;
   offeringVariety: string;
   exact: boolean; // false = same-species proxy (confirm the variety before ordering)
+  inStock: boolean; // false = out of stock (most seed vendors ship when back in season)
 };
 
 export type VendorOrder = {
@@ -100,7 +101,7 @@ export async function getBuyPlan(): Promise<BuyPlan> {
       ven.free_ship_threshold_cents, o.variety, o.pack_label, o.seed_count, o.weight_grams, o.seeds_per_gram,
       o.crop, o.price_cents, o.untreated, o.in_stock
     from vendor_offerings o join vendors ven on ven.id = o.vendor_id
-    where o.product_id is not null and o.in_stock = true and o.untreated = true`)) as unknown as {
+    where o.product_id is not null and o.untreated = true`)) as unknown as {
     id: string; product_id: string; vendor_id: string; vendor_name: string; preference_rank: number;
     free_ship_threshold_cents: number | null; variety: string; pack_label: string | null; seed_count: number | null;
     weight_grams: number | null; seeds_per_gram: number | null; crop: string | null; price_cents: number;
@@ -166,7 +167,8 @@ export async function getBuyPlan(): Promise<BuyPlan> {
         const packs = seeds > 0 ? Math.max(1, Math.ceil(seedsNeeded / seeds)) : 1;
         return { o, seeds, packs, lineTotal: packs * o.price_cents, leftover: packs * seeds - seedsNeeded, per1000: costPer1000Cents(o.price_cents, seeds) };
       })
-      .sort((a, b) => a.lineTotal - b.lineTotal || a.packs - b.packs || a.leftover - b.leftover || a.o.preference_rank - b.o.preference_rank);
+      // Best value first; among ties prefer in-stock, then fewer packs / less leftover / preferred vendor.
+      .sort((a, b) => a.lineTotal - b.lineTotal || Number(b.o.in_stock) - Number(a.o.in_stock) || a.packs - b.packs || a.leftover - b.leftover || a.o.preference_rank - b.o.preference_rank);
     const best = scored[0]!;
     const o = best.o;
 
@@ -175,7 +177,7 @@ export async function getBuyPlan(): Promise<BuyPlan> {
       offeringId: o.id, vendorName: o.vendor_name, packLabel: o.pack_label, seedCount: best.seeds,
       packsToBuy: best.packs, packPriceCents: o.price_cents, priceCents: best.lineTotal,
       seedsNeeded, targetPackets, costPer1000Cents: best.per1000,
-      offeringVariety: o.variety, exact: sameVariety(o.variety, c.name),
+      offeringVariety: o.variety, exact: sameVariety(o.variety, c.name), inStock: o.in_stock,
     };
     const existing = orders.get(o.vendor_id);
     if (existing) { existing.items.push(item); existing.subtotalCents += best.lineTotal; }

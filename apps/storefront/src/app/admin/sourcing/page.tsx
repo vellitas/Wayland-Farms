@@ -94,6 +94,9 @@ function BuyPlanSection({ plan }: { plan: BuyPlan }) {
                           ) : (
                             <span className="rounded-full bg-ochre/25 px-2 py-0.5 text-xs font-medium text-ink" title="Same-species proxy: confirm the exact variety at this vendor before ordering">proxy</span>
                           )}
+                          {!it.inStock && (
+                            <span className="rounded-full bg-clay/15 px-2 py-0.5 text-xs font-medium text-clay" title="Out of stock at the vendor; most seed houses take the order and ship when it is back for the season">vendor out of stock</span>
+                          )}
                           <span className="text-xs text-stone">{it.stock === 0 ? "out" : `${it.stock} left`} · {it.demand} sold{it.waitlist > 0 ? ` · ${it.waitlist} waiting` : ""}</span>
                         </div>
                         {!it.exact && <p className="text-xs text-stone">vendor sells: {it.offeringVariety} — confirm the exact variety before ordering</p>}
