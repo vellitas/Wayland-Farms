@@ -1,5 +1,6 @@
 import { db, schema, sql, asc } from "@wayland/db";
 import { normalizeSeedCount, costPer1000Cents, PACKET_MAX_SEEDS } from "./sourcing-math";
+import { normalizeVariety } from "./naming";
 
 /**
  * Sourcing data access. The comparison math lives in sourcing-math.ts (no db
@@ -15,6 +16,7 @@ export type OfferingRow = {
   productId: string | null;
   productName: string | null;
   variety: string;
+  canonicalVariety: string;
   crop: string | null;
   url: string | null;
   packLabel: string | null;
@@ -87,6 +89,7 @@ export async function getOfferings(): Promise<OfferingRow[]> {
       productId: r.product_id,
       productName: r.product_name,
       variety: r.variety,
+      canonicalVariety: normalizeVariety(r.variety, r.crop),
       crop: r.crop,
       url: r.url,
       packLabel: r.pack_label,

@@ -78,3 +78,12 @@ export function canonicalCropName(rawName: string, categoryName: string | null |
 
   return prefix ? `${prefix}: ${variety}` : variety;
 }
+
+/**
+ * Canonical display name for a vendor offering, keyed on its crop field
+ * ("pepper", "herb", ...) rather than a catalog category. Same house format, so
+ * "Chinese Five-Color" reads the same whether it comes from a product or a vendor.
+ */
+export function normalizeVariety(variety: string, crop: string | null | undefined): string {
+  return canonicalCropName(variety, crop ?? null);
+}

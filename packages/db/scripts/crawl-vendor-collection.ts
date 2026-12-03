@@ -114,7 +114,11 @@ function parseWooVariations(html: string): Record<string, string | boolean>[] | 
   } catch { return null; }
   if (!Array.isArray(variations) || !variations.length) return null;
   const title = (html.match(/<h1[^>]*product_title[^>]*>([^<]+)<\/h1>/i) || html.match(/property=["']og:title["'][^>]*content=["']([^"']+)["']/i) || [])[1] || "";
-  const variety = title.replace(/\s*[|–—-]\s*[^|–—-]*$/, "").trim() || title.trim();
+  // WooCommerce titles are the full variety name (sizes live in the variants), so
+  // strip only a trailing pipe-delimited options segment. Never split on a dash: a
+  // hyphen inside a name ("Chinese Five-Color") and an en-dash series separator
+  // ("Cream of the Crop – Sunset Torch F1") are both part of the variety.
+  const variety = title.replace(/\s*\|\s*[^|]*$/, "").trim() || title.trim();
   const out = variations.map((v) => {
     const attrs = Object.values(v.attributes || {}).map((x) => String(x));
     const size = attrs.find((a) => /seed|oz|lb|gram|\bg\b|\bpk\b|\d/i.test(a)) || "";

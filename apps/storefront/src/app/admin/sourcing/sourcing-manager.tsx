@@ -170,6 +170,7 @@ export function SourcingManager({ vendors, products, offerings, proposals }: { v
         const linkedRow = rows.find((r) => r.productId);
         return {
           variety: rows[0]!.variety,
+          canonicalVariety: rows[0]!.canonicalVariety,
           rows: rows.slice().sort((a, b) => (a.costPer1000Cents ?? Infinity) - (b.costPer1000Cents ?? Infinity)),
           bestId: eligible[0]?.id,
           firstId: rows[0]!.id,
@@ -178,7 +179,7 @@ export function SourcingManager({ vendors, products, offerings, proposals }: { v
           productName: linkedRow?.productName ?? null,
         };
       })
-      .sort((a, b) => a.variety.localeCompare(b.variety));
+      .sort((a, b) => a.canonicalVariety.localeCompare(b.canonicalVariety));
   }, [offerings]);
 
   return (
@@ -417,7 +418,7 @@ export function SourcingManager({ vendors, products, offerings, proposals }: { v
             {groups.map((g) => (
               <div key={g.variety} className="overflow-hidden rounded-xl border border-sand bg-white">
                 <div className="flex items-center justify-between gap-3 border-b border-sand bg-cream/40 px-4 py-2 text-sm">
-                  <span className="font-medium text-forest">{g.variety}</span>
+                  <span className="font-medium text-forest" title={`vendor name: ${g.variety}`}>{g.canonicalVariety}</span>
                   {g.linked ? (
                     <a href={`/admin/products/${g.productId}/edit`} className="text-xs text-moss-600 hover:underline">In stock: {g.productName} ↗</a>
                   ) : (
