@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getVendors, getOfferings, getProductsLite, getOfferingProposals } from "@/lib/sourcing";
-import { getBuyPlan, type BuyPlan } from "@/lib/buy-plan";
+import { getBuyPlan, type BuyPlan, type DeferredItem } from "@/lib/buy-plan";
 import { formatPrice } from "@/lib/format";
 import { SourcingManager } from "./sourcing-manager";
 import { UnsourcedSuggestions } from "./unsourced-suggestions";
@@ -124,9 +124,53 @@ function BuyPlanSection({ plan }: { plan: BuyPlan }) {
               <UnsourcedSuggestions items={plan.unsourced.slice(0, 30)} />
             </div>
           )}
+
+          {plan.deferred.length > 0 && <DeferredSection items={plan.deferred} />}
         </div>
       )}
     </section>
+  );
+}
+
+function DeferredSection({ items }: { items: DeferredItem[] }) {
+  const f1 = items.filter((i) => i.reason === "f1");
+  const bulk = items.filter((i) => i.reason === "bulk");
+  return (
+    <div className="rounded-lg border border-sand bg-white p-4">
+      <p className="text-sm font-medium text-ink">Not auto-ordered ({items.length})</p>
+      <p className="mt-1 text-xs text-stone">
+        Low with demand, but left out of the order total on purpose. Buy any of these manually if you want them.
+      </p>
+      {f1.length > 0 && (
+        <div className="mt-3">
+          <p className="text-xs font-medium uppercase tracking-wide text-stone">F1 / hybrid · {f1.length} (seed is expensive)</p>
+          <ul className="mt-1.5 space-y-1 text-sm">
+            {f1.slice(0, 20).map((i) => (
+              <li key={i.productId} className="flex flex-wrap items-baseline gap-x-2 text-ink">
+                <span className="font-medium">{i.productName}</span>
+                <span className="text-xs text-stone">{i.stock === 0 ? "out" : `${i.stock} left`} · {i.demand} sold{i.priceCents != null ? ` · ${formatPrice(i.priceCents)} to restock` : ""}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {bulk.length > 0 && (
+        <div className="mt-3">
+          <p className="text-xs font-medium uppercase tracking-wide text-stone">Bulk-only source · {bulk.length} (needs a retail size)</p>
+          <ul className="mt-1.5 space-y-1 text-sm">
+            {bulk.slice(0, 20).map((i) => (
+              <li key={i.productId} className="flex flex-wrap items-baseline gap-x-2 text-ink">
+                <span className="font-medium">{i.productName}</span>
+                <span className="text-xs text-stone">
+                  {i.demand} sold · smallest untreated is {i.seedCount?.toLocaleString() ?? "?"} seeds
+                  {i.priceCents != null ? ` for ${formatPrice(i.priceCents)}` : ""}{i.vendorName ? ` (${i.vendorName})` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 

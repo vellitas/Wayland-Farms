@@ -199,7 +199,7 @@ function shopifyOfferings(prod: Record<string, unknown>): Record<string, string 
   const organic = /organic/i.test(hay);
   // Treatment/coating is often a VARIANT option (e.g. Harris "1/4 lb / TREATED",
   // "FILM COATED / FARMORE"), so judge it per variant including the size label.
-  const isTreated = (txt: string) => (/\btreated\b/i.test(txt) || /\b(film ?coat|coated|farmore|pelleted|thiram|fungicide)\b/i.test(txt)) && !/untreated/i.test(txt);
+  const isTreated = (txt: string) => (/\btreated\b/i.test(txt) || /\b(film ?coat|coated|farmore|pelleted|thiram|fungicide|cruiser|maxim|apron|poncho|gaucho|nemax|intego)\b/i.test(txt)) && !/untreated/i.test(txt);
   const frac = (s: string) => (s.includes("/") ? (() => { const [a, b] = s.split("/").map(Number); return b ? a / b : NaN; })() : parseFloat(s));
   const variants = (prod.variants as Record<string, unknown>[] | undefined) ?? [];
   return variants.map((v) => {

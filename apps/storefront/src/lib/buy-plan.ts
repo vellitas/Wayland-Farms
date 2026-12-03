@@ -11,7 +11,8 @@ import { normalizeSeedCount, costPer1000Cents, speciesOf, sameVariety } from "./
 
 export const LOW_STOCK = 5;
 export const MIN_DEMAND = 5; // combined units to be worth restocking
-export const MIN_BULK_SEEDS = 250; // smallest offering we treat as a restock source (not a 10-seed retail packet)
+export const MIN_BULK_SEEDS = 250; // species-proxy suggestions should point at a real bulk source
+export const MIN_PACK_SEEDS = 10; // smallest offering we'll size against (ignore sub-10-seed novelty packs)
 // Restock SIZING. We buy enough seed to refill a modest number of our own PACKETS,
 // then pick the pack + quantity that covers that for the lowest total cost, rather
 // than the cheapest sack. Target packets scale with demand but are floored and
@@ -19,6 +20,16 @@ export const MIN_BULK_SEEDS = 250; // smallest offering we treat as a restock so
 export const RESTOCK_MIN_PACKETS = 10;
 export const RESTOCK_MAX_PACKETS = 50;
 export const DEFAULT_PACKET_SEEDS = 25; // when a product has no packet seed count on file
+// Buying 10 tiny packets to cover a restock is a repacking chore. Cap the pack
+// count, and bias the pick toward fewer packs so a single right-sized pack beats
+// a fragmented pile that is only marginally cheaper.
+export const MAX_PACKS = 6;
+export const HANDLING_PER_PACK_CENTS = 1000;
+// A pack many times larger than the need, costing real money, is an institutional
+// "bulk only" source, not a sensible restock. Flag it for a retail-size source
+// instead of auto-ordering a 50 lb sack. Cheap overshoot (e.g. a $63 ounce) is fine.
+export const OVERSHOOT_FACTOR = 10;
+export const BULK_COST_FLOOR = 10000; // $100
 
 export type BuyItem = {
   productId: string;
@@ -69,10 +80,26 @@ export type UnsourcedItem = {
   suggestion: SpeciesSuggestion | null;
 };
 
+// Restock needs we deliberately do NOT auto-order: F1/hybrids (pricey to buy seed
+// for) and varieties whose only untreated source is an institutional bulk sack.
+// Surfaced so nothing is silently dropped, but kept out of the order total.
+export type DeferredItem = {
+  productId: string;
+  productName: string;
+  stock: number;
+  demand: number;
+  reason: "f1" | "bulk";
+  vendorName: string | null;
+  packLabel: string | null;
+  priceCents: number | null;
+  seedCount: number | null;
+};
+
 export type BuyPlan = {
   orders: VendorOrder[];
   totalCents: number;
   unsourced: UnsourcedItem[];
+  deferred: DeferredItem[];
   candidates: number;
 };
 
@@ -82,7 +109,8 @@ export async function getBuyPlan(): Promise<BuyPlan> {
       coalesce(st.stock, 0)::int stock,
       (coalesce(oi.units, 0) + coalesce(p.amazon_units, 0))::int demand,
       coalesce(wl.n, 0)::int waitlist,
-      coalesce(ps.seeds, ${DEFAULT_PACKET_SEEDS})::int packet_seeds
+      coalesce(ps.seeds, ${DEFAULT_PACKET_SEEDS})::int packet_seeds,
+      (p.name ~* '(^|[^[:alpha:]])(f1|hybrid)([^[:alpha:]]|$)')::bool f1
     from products p
     join (select product_id, min(stock) stock from variants group by product_id) st on st.product_id = p.id
     left join (select product_id, max(seed_count) seeds from variants where seed_count is not null group by product_id) ps on ps.product_id = p.id
@@ -91,10 +119,10 @@ export async function getBuyPlan(): Promise<BuyPlan> {
     where p.enabled = true and coalesce(st.stock, 0) <= ${LOW_STOCK}
       and ((coalesce(oi.units, 0) + coalesce(p.amazon_units, 0)) >= ${MIN_DEMAND} or coalesce(wl.n, 0) > 0)
     order by (coalesce(oi.units, 0) + coalesce(p.amazon_units, 0)) desc`)) as unknown as {
-    id: string; name: string; stock: number; demand: number; waitlist: number; packet_seeds: number;
+    id: string; name: string; stock: number; demand: number; waitlist: number; packet_seeds: number; f1: boolean;
   }[];
 
-  if (candidates.length === 0) return { orders: [], totalCents: 0, unsourced: [], candidates: 0 };
+  if (candidates.length === 0) return { orders: [], totalCents: 0, unsourced: [], deferred: [], candidates: 0 };
 
   const offerings = (await db.execute(sql`
     select o.id, o.product_id, o.vendor_id, ven.name vendor_name, ven.preference_rank,
@@ -112,7 +140,7 @@ export async function getBuyPlan(): Promise<BuyPlan> {
   const byProduct = new Map<string, typeof offerings>();
   for (const o of offerings) {
     const seeds = normalizeSeedCount({ seedCount: o.seed_count, weightGrams: o.weight_grams, seedsPerGram: o.seeds_per_gram, crop: o.crop });
-    if (!seeds || seeds < MIN_BULK_SEEDS) continue;
+    if (!seeds || seeds < MIN_PACK_SEEDS) continue;
     const arr = byProduct.get(o.product_id);
     if (arr) arr.push(o);
     else byProduct.set(o.product_id, [o]);
@@ -141,6 +169,7 @@ export async function getBuyPlan(): Promise<BuyPlan> {
 
   const orders = new Map<string, VendorOrder>();
   const unsourced: BuyPlan["unsourced"] = [];
+  const deferred: BuyPlan["deferred"] = [];
 
   for (const c of candidates) {
     const opts = byProduct.get(c.id) ?? [];
@@ -158,19 +187,41 @@ export async function getBuyPlan(): Promise<BuyPlan> {
     const targetPackets = Math.min(RESTOCK_MAX_PACKETS, Math.max(RESTOCK_MIN_PACKETS, c.demand));
     const seedsNeeded = targetPackets * (c.packet_seeds || DEFAULT_PACKET_SEEDS);
 
-    // Pick the offering + whole-pack quantity that covers the need for the LOWEST
-    // TOTAL cost (not the cheapest per seed, which just picks the biggest sack).
-    // Tiebreak: fewest packs, then least leftover, then vendor preference.
+    // Pick the offering + whole-pack quantity that covers the need for the lowest
+    // EFFECTIVE cost: pack total plus a per-extra-pack handling charge, so we don't
+    // pick the cheapest per-seed sack (biggest) OR a fragmented pile of tiny packs,
+    // but a right-sized pack. Tiebreak: in-stock, fewer packs, less leftover, vendor.
     const scored = opts
       .map((o) => {
         const seeds = normalizeSeedCount({ seedCount: o.seed_count, weightGrams: o.weight_grams, seedsPerGram: o.seeds_per_gram, crop: o.crop }) ?? 0;
         const packs = seeds > 0 ? Math.max(1, Math.ceil(seedsNeeded / seeds)) : 1;
-        return { o, seeds, packs, lineTotal: packs * o.price_cents, leftover: packs * seeds - seedsNeeded, per1000: costPer1000Cents(o.price_cents, seeds) };
-      })
-      // Best value first; among ties prefer in-stock, then fewer packs / less leftover / preferred vendor.
-      .sort((a, b) => a.lineTotal - b.lineTotal || Number(b.o.in_stock) - Number(a.o.in_stock) || a.packs - b.packs || a.leftover - b.leftover || a.o.preference_rank - b.o.preference_rank);
-    const best = scored[0]!;
+        const lineTotal = packs * o.price_cents;
+        return { o, seeds, packs, lineTotal, leftover: packs * seeds - seedsNeeded, per1000: costPer1000Cents(o.price_cents, seeds), eff: lineTotal + (packs - 1) * HANDLING_PER_PACK_CENTS };
+      });
+    const cmp = (a: (typeof scored)[number], b: (typeof scored)[number]) =>
+      a.eff - b.eff || Number(b.o.in_stock) - Number(a.o.in_stock) || a.packs - b.packs || a.leftover - b.leftover || a.o.preference_rank - b.o.preference_rank;
+    // Prefer picks that stay within the pack cap; fall back to the fewest-pack option
+    // only if nothing covers the need within the cap (e.g. only a tiny pack is linked).
+    const capped = scored.filter((x) => x.packs <= MAX_PACKS);
+    const best = capped.length
+      ? capped.slice().sort(cmp)[0]!
+      : scored.slice().sort((a, b) => a.packs - b.packs || a.eff - b.eff)[0]!;
     const o = best.o;
+
+    // Don't push F1/hybrid restocks (seed is expensive) or institutional bulk-only
+    // sources into the order; surface them for review instead. "Bulk only" = a pack
+    // many times the need, OR a by-weight pack we can't size (no seeds/gram), when it
+    // also costs real money. Cheap overshoot (a $63 ounce) still goes in the order.
+    const unsizedWeight = best.seeds === 0 && /\b(lb|lbs|pound|oz|ounce|kg|gram|grams)\b/i.test(best.o.pack_label ?? "");
+    const bulkOnly = (best.seeds > seedsNeeded * OVERSHOOT_FACTOR || unsizedWeight) && best.lineTotal > BULK_COST_FLOOR;
+    if (c.f1 || bulkOnly) {
+      deferred.push({
+        productId: c.id, productName: c.name, stock: c.stock, demand: c.demand,
+        reason: c.f1 ? "f1" : "bulk",
+        vendorName: o.vendor_name, packLabel: o.pack_label, priceCents: best.lineTotal, seedCount: best.seeds,
+      });
+      continue;
+    }
 
     const item: BuyItem = {
       productId: c.id, productName: c.name, stock: c.stock, demand: c.demand, waitlist: c.waitlist,
@@ -197,6 +248,7 @@ export async function getBuyPlan(): Promise<BuyPlan> {
     orders: orderList,
     totalCents: orderList.reduce((s, v) => s + v.subtotalCents, 0),
     unsourced,
+    deferred: deferred.sort((a, b) => b.demand - a.demand),
     candidates: candidates.length,
   };
 }
