@@ -16,7 +16,10 @@
       "WebFetch(domain:www.botanicalinterests.com)",
       "WebFetch(domain:territorialseed.com)",
       "WebFetch(domain:shop.seedsavers.org)",
-      "Skill(claude-api)"
+      "Skill(claude-api)",
+      "WebFetch(domain:docs.easypost.com)",
+      "WebFetch(domain:support.easypost.com)",
+      "WebFetch(domain:checkthat.ai)"
     ]
   }
 }

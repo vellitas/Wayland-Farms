@@ -1,0 +1,275 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { LabelProduct } from "@/lib/planting";
+
+// DK-1209 at the QL-820NWB's 300 dpi: 2.4" x 1.1" = 720 x 330 px.
+const W = 720;
+const H = 330;
+const BRAND = "WAYLAND CHILES";
+
+type Mode = "fbm" | "amazon";
+
+/** Lay a title into at most two lines, shrinking the font until it fits. */
+function layoutTitle(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxPx: number, minPx: number) {
+  for (let px = maxPx; px >= minPx; px--) {
+    ctx.font = `bold ${px}px Georgia, 'Times New Roman', serif`;
+    const words = text.split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let cur = "";
+    let overflow = false;
+    for (const w of words) {
+      const t = cur ? `${cur} ${w}` : w;
+      if (ctx.measureText(t).width <= maxWidth) cur = t;
+      else {
+        if (cur) lines.push(cur);
+        cur = w;
+        if (ctx.measureText(w).width > maxWidth) overflow = true;
+      }
+    }
+    if (cur) lines.push(cur);
+    if (!overflow && lines.length <= 2) return { px, lines };
+  }
+  ctx.font = `bold ${minPx}px Georgia, serif`;
+  return { px: minPx, lines: [text] };
+}
+
+export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; siteUrl: string }) {
+  const [query, setQuery] = useState("");
+  const [slug, setSlug] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("fbm");
+  const [fnsku, setFnsku] = useState("");
+  const [name, setName] = useState("");
+  const [seeds, setSeeds] = useState(10);
+  const [origin, setOrigin] = useState("USA");
+  const [year, setYear] = useState(new Date().getFullYear());
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const printRef = useRef<HTMLImageElement>(null);
+
+  const selected = useMemo(() => products.find((p) => p.slug === slug) ?? null, [products, slug]);
+
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return products.slice(0, 40);
+    return products.filter((p) => p.canonicalName.toLowerCase().includes(q) || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)).slice(0, 40);
+  }, [products, query]);
+
+  // When a product is chosen, seed the editable fields from its record.
+  function choose(p: LabelProduct) {
+    setSlug(p.slug);
+    setName(p.canonicalName);
+    setSeeds(p.seedCount && p.seedCount > 0 ? p.seedCount : 10);
+  }
+
+  const plantUrl = selected ? `${siteUrl}/plant/${selected.slug}` : "";
+
+  // Redraw whenever anything changes.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !selected) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    let cancelled = false;
+
+    (async () => {
+      const [{ default: QRCode }, bwip] = await Promise.all([import("qrcode"), import("bwip-js")]);
+      if (cancelled) return;
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#000000";
+      ctx.textBaseline = "alphabetic";
+
+      const amazon = mode === "amazon";
+      const qrSize = amazon ? 120 : 150;
+      const qrX = W - qrSize - 24;
+      const qrY = amazon ? H - qrSize - 20 : Math.round((H - qrSize) / 2) + 6;
+      const textRight = qrX - 20;
+      const leftX = 30;
+      const maxTextW = textRight - leftX;
+
+      // Amazon: FNSKU barcode across the top.
+      let topY = 28;
+      if (amazon && fnsku.trim()) {
+        try {
+          const bc = document.createElement("canvas");
+          bwip.default.toCanvas(bc, {
+            bcid: "code128", text: fnsku.trim().toUpperCase(), scale: 3, height: 12, includetext: false, backgroundcolor: "FFFFFF",
+          });
+          const bw = Math.min(460, bc.width);
+          const bh = 64;
+          ctx.drawImage(bc, (W - bw) / 2, 8, bw, bh);
+          ctx.font = "20px 'Courier New', monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(fnsku.trim().toUpperCase(), W / 2, 8 + bh + 20);
+          topY = 8 + bh + 44;
+        } catch {
+          ctx.font = "16px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("invalid barcode text", W / 2, 40);
+          topY = 60;
+        }
+      }
+
+      // Brand line.
+      ctx.textAlign = "left";
+      ctx.font = "bold 24px Georgia, serif";
+      ctx.fillText(BRAND, leftX, topY + 24);
+
+      // Variety name (editable), up to two lines.
+      const titleTop = topY + 40;
+      const { px, lines } = layoutTitle(ctx, name || selected.canonicalName, maxTextW, amazon ? 34 : 42, 20);
+      ctx.font = `bold ${px}px Georgia, 'Times New Roman', serif`;
+      lines.forEach((ln, i) => ctx.fillText(ln, leftX, titleTop + px + i * (px + 6)));
+
+      // Seed / origin / year line near the bottom.
+      const bits = [`${seeds} seeds`];
+      if (origin.trim()) bits.push(origin.trim());
+      bits.push(String(year));
+      if (selected.organic) bits.push("Organic");
+      if (amazon) bits.push("New");
+      ctx.font = "22px Georgia, serif";
+      ctx.fillText(bits.join(" · "), leftX, H - 54);
+
+      // Footer (FBM only — Amazon keeps the bottom clear of extra text near the QR).
+      if (!amazon) {
+        ctx.font = "17px sans-serif";
+        ctx.fillStyle = "#555555";
+        ctx.fillText("scan to plant · waylandfarms.com", leftX, H - 24);
+        ctx.fillStyle = "#000000";
+      }
+
+      // Planting QR (always present).
+      const qc = document.createElement("canvas");
+      await QRCode.toCanvas(qc, plantUrl, { margin: 1, width: qrSize * 2, errorCorrectionLevel: "M" });
+      if (cancelled) return;
+      ctx.drawImage(qc, qrX, qrY, qrSize, qrSize);
+
+      if (printRef.current) printRef.current.src = canvas.toDataURL("image/png");
+    })();
+
+    return () => { cancelled = true; };
+  }, [selected, mode, fnsku, name, seeds, origin, year, plantUrl]);
+
+  function download() {
+    const canvas = canvasRef.current;
+    if (!canvas || !selected) return;
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = `label-${selected.slug}-${mode}.png`;
+    a.click();
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
+      {/* Picker */}
+      <div className="rounded-xl border border-sand bg-white p-4">
+        <label className="text-xs font-medium uppercase tracking-wide text-stone">Variety</label>
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search name or SKU…"
+          className="mt-1 w-full rounded-lg border border-sand px-3 py-2 text-sm"
+        />
+        <div className="mt-2 max-h-72 divide-y divide-sand/70 overflow-y-auto rounded-lg border border-sand/60">
+          {matches.map((p) => (
+            <button
+              key={p.slug}
+              onClick={() => choose(p)}
+              className={`block w-full px-3 py-1.5 text-left text-sm hover:bg-parchment ${selected?.slug === p.slug ? "bg-moss/10 font-medium text-forest" : "text-ink"}`}
+            >
+              {p.canonicalName}
+              <span className="block text-[11px] text-stone">{p.sku}{p.seedCount ? ` · ${p.seedCount} seeds` : ""}</span>
+            </button>
+          ))}
+          {matches.length === 0 && <p className="px-3 py-2 text-sm text-stone">No matches.</p>}
+        </div>
+      </div>
+
+      {/* Editor + preview */}
+      <div className="rounded-xl border border-sand bg-white p-5">
+        {!selected ? (
+          <p className="text-sm text-stone">Pick a variety to build its label.</p>
+        ) : (
+          <>
+            <div className="mb-4 inline-flex rounded-lg border border-sand p-0.5 text-sm">
+              {(["fbm", "amazon"] as Mode[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setMode(m)}
+                  className={`rounded-md px-3 py-1.5 ${mode === m ? "bg-forest text-cream" : "text-stone hover:text-ink"}`}
+                >
+                  {m === "fbm" ? "Website / FBM" : "Amazon (FBA)"}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Label name">
+                <input value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-lg border border-sand px-3 py-2 text-sm" />
+              </Field>
+              <Field label="Seeds">
+                <input type="number" min={1} value={seeds} onChange={(e) => setSeeds(Math.max(1, Number(e.target.value)))} className="w-full rounded-lg border border-sand px-3 py-2 text-sm" />
+              </Field>
+              <Field label="Origin">
+                <input value={origin} onChange={(e) => setOrigin(e.target.value)} className="w-full rounded-lg border border-sand px-3 py-2 text-sm" />
+              </Field>
+              <Field label="Pack year">
+                <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className="w-full rounded-lg border border-sand px-3 py-2 text-sm" />
+              </Field>
+              {mode === "amazon" && (
+                <Field label="FNSKU (barcode)">
+                  <input value={fnsku} onChange={(e) => setFnsku(e.target.value.toUpperCase())} placeholder="X0020LKDKL" className="w-full rounded-lg border border-sand px-3 py-2 font-mono text-sm uppercase" />
+                </Field>
+              )}
+            </div>
+
+            <div className="mt-5">
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-stone">Preview (actual size 1.1&quot; × 2.4&quot;)</p>
+              <canvas
+                ref={canvasRef}
+                width={W}
+                height={H}
+                className="rounded-md border border-sand shadow-sm"
+                style={{ width: 480, height: 220 }}
+              />
+              <p className="mt-2 text-xs text-stone">QR → {plantUrl}</p>
+            </div>
+
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button onClick={() => window.print()} className="rounded-lg bg-forest px-4 py-2 text-sm font-medium text-cream hover:bg-moss">
+                Print to Brother
+              </button>
+              <button onClick={download} className="rounded-lg border border-forest px-4 py-2 text-sm font-medium text-forest hover:bg-parchment">
+                Download PNG (brother_ql)
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-stone">
+              In the print dialog pick the QL-820NWB and the DK-1209 (29mm × 62mm) label. For a batch, download the PNG and run it through brother_ql over USB.
+            </p>
+          </>
+        )}
+      </div>
+
+      {/* Print-only target: exact DK-1209 page holding the label bitmap. */}
+      <img ref={printRef} id="label-print" alt="" />
+      <style>{`
+        #label-print { display: none; }
+        @media print {
+          @page { size: 62mm 29mm; margin: 0; }
+          body * { visibility: hidden; }
+          #label-print { display: block; visibility: visible; position: fixed; top: 0; left: 0; width: 62mm; height: 29mm; }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="text-xs font-medium uppercase tracking-wide text-stone">{label}</span>
+      <div className="mt-1">{children}</div>
+    </label>
+  );
+}
