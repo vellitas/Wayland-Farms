@@ -30,8 +30,12 @@ function parseQuery(sp: Record<string, string | string[] | undefined>): ProductQ
   const maturity = ([] as string[])
     .concat((sp.maturity as string | string[]) ?? [])
     .filter(Boolean) as MaturityBucket[];
+  const heat = ([] as string[])
+    .concat((sp.heat as string | string[]) ?? [])
+    .filter(Boolean) as ProductQuery["heat"];
   return {
     maturity: maturity.length ? maturity : undefined,
+    heat: heat && heat.length ? heat : undefined,
     organic: sp.organic === "1",
     sort: (sp.sort as ProductQuery["sort"]) ?? "featured",
   };
@@ -73,7 +77,7 @@ export default async function CategoryPage({
       </header>
 
       <div className="mt-8 grid gap-10 lg:grid-cols-[220px_1fr]">
-        <ShopFilters maturity={facets.maturity} organicCount={facets.organicCount} />
+        <ShopFilters maturity={facets.maturity} organicCount={facets.organicCount} heat={facets.heat} />
 
         <section>
           {products.length === 0 ? (

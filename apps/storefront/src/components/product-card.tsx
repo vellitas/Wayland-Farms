@@ -4,6 +4,14 @@ import type { Product } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
 import { SaveButton } from "@/components/save-button";
 
+const HEAT_META: Record<string, { label: string; flames: string }> = {
+  mild: { label: "Mild", flames: "🌶" },
+  medium: { label: "Medium", flames: "🌶🌶" },
+  hot: { label: "Hot", flames: "🌶🌶🌶" },
+  very_hot: { label: "Very hot", flames: "🌶🌶🌶🌶" },
+  superhot: { label: "Superhot", flames: "🌶🌶🌶🌶🌶" },
+};
+
 export function ProductCard({ product }: { product: Product }) {
   return (
     <Link
@@ -36,6 +44,11 @@ export function ProductCard({ product }: { product: Product }) {
       <div className="flex flex-1 flex-col p-4">
         {/* Spec row on the card, the thing Johnny's hides. */}
         <div className="mb-1.5 flex flex-wrap gap-1.5 text-[11px]">
+          {product.heat && (
+            <span className="rounded-full bg-clay/10 px-2 py-0.5 font-medium text-clay" title={`${product.heat.shuHigh.toLocaleString()} SHU`}>
+              {HEAT_META[product.heat.level]?.flames} {HEAT_META[product.heat.level]?.label}
+            </span>
+          )}
           {product.organic && (
             <span className="rounded-full bg-moss/10 px-2 py-0.5 font-medium text-moss-600">Organic</span>
           )}

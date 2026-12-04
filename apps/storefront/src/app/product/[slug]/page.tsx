@@ -9,6 +9,7 @@ import {
   getProductsInCategory,
 } from "@/lib/catalog";
 import { excerpt, formatPrice } from "@/lib/format";
+import { HEAT_LEVELS, formatSHU } from "@/lib/types";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { resolveCropGuide } from "@/lib/crop-guides";
 import { ProductCard } from "@/components/product-card";
@@ -61,6 +62,9 @@ export default async function ProductPage({
   const guide = resolveCropGuide(productCats.flatMap((c) => [c.slug, c.name]));
 
   const specs: { label: string; value: string }[] = [
+    product.heat
+      ? { label: "Heat", value: `${HEAT_LEVELS.find((h) => h.key === product.heat!.level)?.label ?? ""} · ${formatSHU(product.heat)}` }
+      : null,
     product.daysToMaturity != null
       ? { label: "Days to maturity", value: `${product.daysToMaturity} days` }
       : null,

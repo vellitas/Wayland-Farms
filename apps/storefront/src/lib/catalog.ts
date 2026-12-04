@@ -6,7 +6,8 @@
  * JSON; now queries the database the catalog was migrated into.)
  */
 import { and, asc, db, eq, ilike, or, schema, sql } from "@wayland/db";
-import type { Category, MaturityBucket, Product, ProductQuery } from "./types";
+import type { Category, HeatInfo, HeatLevel, MaturityBucket, Product, ProductQuery } from "./types";
+import { HEAT_LEVELS } from "./types";
 import { toParcelOunces } from "./shipping";
 
 const { products, categories, productCategories } = schema;
@@ -36,9 +37,16 @@ function toProduct(p: ProductRow): Product {
     inStock,
     daysToMaturity: p.daysToMaturity ?? null,
     organic: p.organic,
+    heat: toHeat(p.attributes),
     seoTitle: p.seoTitle ?? null,
     seoDescription: p.seoDescription ?? null,
   };
+}
+
+function toHeat(attrs: ProductRow["attributes"]): HeatInfo | null {
+  const level = attrs && typeof attrs.heatLevel === "string" ? (attrs.heatLevel as HeatLevel) : null;
+  if (!level) return null;
+  return { level, shuLow: Number(attrs!.shuLow) || 0, shuHigh: Number(attrs!.shuHigh) || 0 };
 }
 
 const withRelations = {
@@ -168,6 +176,7 @@ export async function getProductsInCategory(
     .map((p) => toProduct(p as ProductRow));
 
   if (query.organic) items = items.filter((p) => p.organic);
+  if (query.heat?.length) items = items.filter((p) => p.heat != null && query.heat!.includes(p.heat.level));
   if (query.maturity?.length) {
     items = items.filter((p) => {
       const b = maturityBucket(p.daysToMaturity);
@@ -198,10 +207,16 @@ export async function getCategoryFacets(categoryId: string) {
     label: b.label,
     count: items.filter((p) => maturityBucket(p.daysToMaturity) === b.key).length,
   }));
+  const heat = HEAT_LEVELS.map((h) => ({
+    key: h.key,
+    label: h.label,
+    count: items.filter((p) => p.heat?.level === h.key).length,
+  })).filter((h) => h.count > 0);
   return {
     total: items.length,
     organicCount: items.filter((p) => p.organic).length,
     maturity,
+    heat,
   };
 }
 

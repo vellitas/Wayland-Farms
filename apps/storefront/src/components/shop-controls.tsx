@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { MaturityBucket } from "@/lib/types";
 
 type MaturityFacet = { key: MaturityBucket; label: string; count: number };
+type HeatFacet = { key: string; label: string; count: number };
 
 function useSetParam() {
   const router = useRouter();
@@ -19,25 +20,45 @@ function useSetParam() {
 export function ShopFilters({
   maturity,
   organicCount,
+  heat = [],
 }: {
   maturity: MaturityFacet[];
   organicCount: number;
+  heat?: HeatFacet[];
 }) {
   const params = useSearchParams();
   const setParam = useSetParam();
   const activeMaturity = params.getAll("maturity");
+  const activeHeat = params.getAll("heat");
   const organic = params.get("organic") === "1";
 
-  const toggleMaturity = (key: string) =>
+  const toggleMulti = (name: string, key: string) =>
     setParam((p) => {
-      const current = p.getAll("maturity");
-      p.delete("maturity");
+      const current = p.getAll(name);
+      p.delete(name);
       const next = current.includes(key) ? current.filter((k) => k !== key) : [...current, key];
-      next.forEach((k) => p.append("maturity", k));
+      next.forEach((k) => p.append(name, k));
     });
+  const toggleMaturity = (key: string) => toggleMulti("maturity", key);
 
   return (
     <aside className="space-y-8">
+      {heat.length > 0 && (
+        <div>
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-forest">Heat level</h3>
+          <ul className="mt-3 space-y-2">
+            {heat.map((h) => (
+              <li key={h.key}>
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-ink/80">
+                  <input type="checkbox" checked={activeHeat.includes(h.key)} onChange={() => toggleMulti("heat", h.key)} className="h-4 w-4 accent-clay" />
+                  <span>{h.label}</span>
+                  <span className="ml-auto text-xs text-stone">{h.count}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div>
         <h3 className="text-sm font-semibold uppercase tracking-wide text-forest">Days to maturity</h3>
         <ul className="mt-3 space-y-2">
@@ -73,10 +94,11 @@ export function ShopFilters({
         </label>
       </div>
 
-      {(activeMaturity.length > 0 || organic) && (
+      {(activeMaturity.length > 0 || activeHeat.length > 0 || organic) && (
         <button
           onClick={() => setParam((p) => {
             p.delete("maturity");
+            p.delete("heat");
             p.delete("organic");
           })}
           className="text-sm font-medium text-clay hover:underline"
