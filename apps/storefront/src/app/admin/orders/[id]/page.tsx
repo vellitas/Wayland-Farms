@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { db, eq, schema } from "@wayland/db";
+import { db, eq, sql, schema } from "@wayland/db";
 import { formatPrice } from "@/lib/format";
 import { orderDisplay } from "@/lib/order-number";
 import { FulfillmentForm } from "./fulfillment-form";
@@ -16,6 +16,17 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     with: { items: true, customer: true },
   });
   if (!order) notFound();
+
+  const pids = [...new Set(order.items.map((i) => i.productId).filter((p): p is string => !!p))];
+  const bundleParts = new Map<string, { name: string; sku: string; quantity: number }[]>();
+  if (pids.length) {
+    const rows = (await db.execute(sql`
+      select bc.bundle_product_id bid, cp.name, cp.sku, bc.quantity q
+      from bundle_components bc join products cp on cp.id = bc.component_product_id
+      where bc.bundle_product_id in (${sql.join(pids.map((p) => sql`${p}`), sql`, `)})
+      order by bc.position`)) as unknown as { bid: string; name: string; sku: string; q: number }[];
+    for (const r of rows) { const arr = bundleParts.get(r.bid) ?? []; arr.push({ name: r.name, sku: r.sku, quantity: r.q }); bundleParts.set(r.bid, arr); }
+  }
 
   const addr = order.shippingAddress;
 
@@ -46,6 +57,13 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                   <div>
                     <p className="font-medium text-ink">{it.name}</p>
                     <p className="text-xs text-stone">{it.sku} · {it.quantity} × {formatPrice(it.unitPriceCents)}</p>
+                    {it.productId && bundleParts.has(it.productId) && (
+                      <ul className="mt-1 space-y-0.5 text-xs text-stone">
+                        {bundleParts.get(it.productId)!.map((c) => (
+                          <li key={c.sku}>• {c.quantity * it.quantity} × {c.name}</li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                   <span className="font-medium">{formatPrice(it.unitPriceCents * it.quantity)}</span>
                 </li>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { db, eq, schema } from "@wayland/db";
+import { db, eq, sql, schema } from "@wayland/db";
 import { formatPrice } from "@/lib/format";
 import { orderDisplay } from "@/lib/order-number";
 import { BUSINESS_BRAND, BUSINESS_ADDRESS_LINES, BUSINESS_PHONE, SUPPORT_EMAIL, SITE_URL } from "@/lib/site";
@@ -12,6 +12,18 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const order = await db.query.orders.findFirst({ where: eq(schema.orders.id, id), with: { items: true } });
   if (!order) notFound();
+
+  // Pull-list for any bundle in the order: what seed packets to pack into it.
+  const pids = [...new Set(order.items.map((i) => i.productId).filter((p): p is string => !!p))];
+  const bundleParts = new Map<string, { name: string; sku: string; quantity: number }[]>();
+  if (pids.length) {
+    const rows = (await db.execute(sql`
+      select bc.bundle_product_id bid, cp.name, cp.sku, bc.quantity q
+      from bundle_components bc join products cp on cp.id = bc.component_product_id
+      where bc.bundle_product_id in (${sql.join(pids.map((p) => sql`${p}`), sql`, `)})
+      order by bc.position`)) as unknown as { bid: string; name: string; sku: string; q: number }[];
+    for (const r of rows) { const arr = bundleParts.get(r.bid) ?? []; arr.push({ name: r.name, sku: r.sku, quantity: r.q }); bundleParts.set(r.bid, arr); }
+  }
   const addr = order.shippingAddress;
   const when = order.createdAt.toLocaleString("en-US", {
     timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit",
@@ -86,6 +98,19 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
                 <td className="py-2.5">
                   <p className="font-semibold">{it.name}</p>
                   <p className="text-xs text-stone">SKU : {it.sku}</p>
+                  {it.productId && bundleParts.has(it.productId) && (
+                    <div className="mt-1.5 rounded border border-ink/15 bg-ink/[0.03] p-2 text-xs">
+                      <p className="font-medium">Pack this bundle:</p>
+                      <ul className="mt-1 space-y-0.5">
+                        {bundleParts.get(it.productId)!.map((c) => (
+                          <li key={c.sku} className="flex gap-2">
+                            <span>☐</span>
+                            <span>{c.quantity * it.quantity} × {c.name} <span className="text-stone">({c.sku})</span></span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </td>
                 <td className="py-2.5 text-right align-top text-stone">{it.quantity}</td>
                 <td className="py-2.5 pl-6 text-right align-top font-semibold">{formatPrice(it.unitPriceCents * it.quantity)}</td>
