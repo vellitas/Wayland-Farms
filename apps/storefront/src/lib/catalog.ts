@@ -6,7 +6,7 @@
  * JSON; now queries the database the catalog was migrated into.)
  */
 import { and, asc, db, eq, ilike, or, schema, sql } from "@wayland/db";
-import type { Category, HeatInfo, HeatLevel, MaturityBucket, Product, ProductQuery } from "./types";
+import type { Category, HeatInfo, HeatLevel, MaturityBucket, NavGroup, Product, ProductQuery } from "./types";
 import { HEAT_LEVELS } from "./types";
 import { toParcelOunces } from "./shipping";
 
@@ -102,6 +102,32 @@ export async function getCategoryTree(): Promise<{ parent: Category; children: C
       parent,
       children: cats.filter((c) => c.parentId === parent.id),
     }));
+}
+
+// Group the top-level categories for the Shop menu, tucking low-traffic ones under
+// "More". Unknown crops default to Vegetables.
+const NAV_CHILES = new Set(["chile", "chiles", "pepper", "peppers"]);
+const NAV_HERBS = new Set(["herbs", "herb", "fennel"]);
+const NAV_FLOWERS = new Set(["flowers", "flower", "sunflowers", "prairie"]);
+const NAV_MISC = new Set(["honey", "other", "garden-collection"]);
+
+export async function getNavGroups(): Promise<NavGroup[]> {
+  const cats = (await getCategories())
+    .filter((c) => c.parentId == null && c.productCount > 0)
+    .map((c) => ({ name: c.name, slug: c.slug }));
+  const buckets: Record<string, { name: string; slug: string }[]> = { chiles: [], vegetables: [], herbs: [], flowers: [], more: [] };
+  for (const c of cats) {
+    const k = c.slug.toLowerCase();
+    if (NAV_CHILES.has(k)) buckets.chiles!.push(c);
+    else if (NAV_HERBS.has(k)) buckets.herbs!.push(c);
+    else if (NAV_FLOWERS.has(k)) buckets.flowers!.push(c);
+    else if (NAV_MISC.has(k)) buckets.more!.push(c);
+    else buckets.vegetables!.push(c);
+  }
+  const order: [string, string][] = [["chiles", "Chiles & Peppers"], ["vegetables", "Vegetables"], ["herbs", "Herbs"], ["flowers", "Flowers"], ["more", "More"]];
+  return order
+    .map(([key, title]) => ({ title, items: buckets[key]!.sort((a, b) => a.name.localeCompare(b.name)) }))
+    .filter((g) => g.items.length > 0);
 }
 
 export async function getCategoryBySlug(slug: string): Promise<Category | undefined> {

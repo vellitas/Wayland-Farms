@@ -25,6 +25,8 @@ export type Product = {
   seoDescription: string | null;
 };
 
+export type NavGroup = { title: string; items: { name: string; slug: string }[] };
+
 export type MaturityBucket = "early" | "mid" | "late";
 
 export type HeatLevel = "mild" | "medium" | "hot" | "very_hot" | "superhot";

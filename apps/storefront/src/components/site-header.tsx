@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { getCategoryTree } from "@/lib/catalog";
+import { getNavGroups } from "@/lib/catalog";
 import { CartLink } from "@/components/cart-link";
 import { GrowListLink } from "@/components/grow-list-link";
+import { ShopNav } from "@/components/shop-nav";
+import { MobileMenu } from "@/components/mobile-menu";
 
 export async function SiteHeader() {
-  const tree = await getCategoryTree();
-  const topLevel = tree.map((t) => t.parent).filter((c) => c.productCount > 0);
+  const groups = await getNavGroups();
 
   return (
     <header className="sticky top-0 z-40 border-b border-sand bg-cream/95 backdrop-blur print:hidden">
@@ -16,7 +17,9 @@ export async function SiteHeader() {
         </p>
       </div>
 
-      <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 py-4">
+      <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-4">
+        <MobileMenu groups={groups} />
+
         <Link href="/" className="shrink-0">
           <span className="font-display text-2xl font-semibold text-forest">Wayland Farms</span>
         </Link>
@@ -37,23 +40,8 @@ export async function SiteHeader() {
         </div>
       </div>
 
-      {/* Category nav */}
-      <nav className="border-t border-sand">
-        <ul className="mx-auto flex max-w-7xl gap-5 overflow-x-auto px-4 py-2.5 text-sm font-medium text-ink/80">
-          {topLevel.map((c) => (
-            <li key={c.id} className="whitespace-nowrap">
-              <Link href={`/shop/${c.slug}`} className="transition hover:text-moss">
-                {c.name}
-              </Link>
-            </li>
-          ))}
-          <li className="whitespace-nowrap">
-            <Link href="/journal" className="font-semibold text-moss transition hover:text-forest">
-              Journal
-            </Link>
-          </li>
-        </ul>
-      </nav>
+      {/* Desktop nav: Shop mega-menu + Journal. Mobile uses the drawer above. */}
+      <ShopNav groups={groups} />
     </header>
   );
 }
