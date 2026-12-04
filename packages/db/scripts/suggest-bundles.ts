@@ -80,17 +80,46 @@ async function main() {
   if (!block || block.type !== "text") throw new Error("no content");
   const out = JSON.parse(block.text) as { bundles: { name: string; themeType: string; theme: string; hero: string; complements: string[]; rationale: string }[] };
 
-  for (const b of out.bundles) {
+  const apply = process.argv.includes("--apply");
+  const computed = out.bundles.map((b) => {
     const hero = ref.get(b.hero); const comps2 = b.complements.map((c) => ref.get(c)).filter((p): p is Prod => !!p);
-    if (!hero) continue;
+    if (!hero) return null;
     const parts = [hero, ...comps2];
     const cost = parts.reduce((s, p) => s + (p.cost ?? 0), 0);
     const price = nicePrice(cost);
-    const margin = (price - cost) / price;
-    console.log(`\n[${b.themeType}/${b.theme}] ${b.name}  ->  $${(price / 100).toFixed(2)}  (cost $${(cost / 100).toFixed(2)}, margin ${(margin * 100).toFixed(0)}%)`);
-    console.log(`   HERO: ${hero.name}${hero.est ? " (rare, est cost)" : ""}  +  ${comps2.map((p) => p.name).join(", ")}`);
+    return { ...b, hero, comps: comps2, parts, cost, price, margin: (price - cost) / price };
+  }).filter((b): b is NonNullable<typeof b> => !!b);
+
+  for (const b of computed) {
+    console.log(`\n[${b.themeType}/${b.theme}] ${b.name}  ->  $${(b.price / 100).toFixed(2)}  (cost $${(b.cost / 100).toFixed(2)}, margin ${(b.margin * 100).toFixed(0)}%)`);
+    console.log(`   HERO: ${b.hero.name}${b.hero.est ? " (rare, est cost)" : ""}  +  ${b.comps.map((p) => p.name).join(", ")}`);
     console.log(`   ${b.rationale}`);
   }
+
+  if (!apply) { console.log(`\n(${computed.length} proposals; pass --apply to create them as DISABLED draft bundle products)`); process.exit(0); }
+
+  await db.execute(sql`create table if not exists bundle_components (
+    id uuid primary key default gen_random_uuid(),
+    bundle_product_id uuid not null references products(id) on delete cascade,
+    component_product_id uuid not null references products(id) on delete cascade,
+    quantity int not null default 1, position int not null default 0)`);
+
+  const slugify = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  let created = 0;
+  for (const b of computed) {
+    let slug = slugify(b.name); let i = 1;
+    while (((await db.execute(sql`select 1 from products where slug = ${slug} limit 1`)) as unknown[]).length) slug = `${slugify(b.name)}-${++i}`;
+    const items = b.parts.map((p) => `<li>${p.name}</li>`).join("");
+    const desc = `<p>${b.rationale}</p><p><strong>In this collection:</strong></p><ul>${items}</ul>`;
+    const pid = (await db.execute(sql`
+      insert into products (sku, name, slug, kind, short_description, description, price_from_cents, enabled)
+      values (${"BUNDLE-" + slug.toUpperCase()}, ${b.name}, ${slug}, 'seed', ${`${b.themeType}: ${b.theme}`}, ${desc}, ${b.price}, false)
+      returning id`) as unknown as { id: string }[])[0].id;
+    await db.execute(sql`insert into variants (product_id, sku, name, price_cents, cost_cents, stock) values (${pid}, ${"BUNDLE-" + slug.toUpperCase()}, 'Default', ${b.price}, ${b.cost}, 0)`);
+    await db.execute(sql`insert into bundle_components (bundle_product_id, component_product_id, quantity, position) values ${sql.join(b.parts.map((p, idx) => sql`(${pid}, ${p.id}, 1, ${idx})`), sql`, `)}`);
+    created++;
+  }
+  console.log(`\nAPPLIED: created ${created} DISABLED draft bundle products (review + enable in admin).`);
   process.exit(0);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

@@ -143,6 +143,17 @@ export async function getProductBySlug(slug: string): Promise<Product | undefine
   return p ? toProduct(p as ProductRow) : undefined;
 }
 
+/** Component varieties of a bundle product (empty if it isn't a bundle). */
+export async function getBundleComponents(productId: string): Promise<{ name: string; slug: string }[]> {
+  const rows = (await db.execute(sql`
+    select cp.name, cp.slug
+    from bundle_components bc
+    join products cp on cp.id = bc.component_product_id
+    where bc.bundle_product_id = ${productId}
+    order by bc.position`)) as unknown as { name: string; slug: string }[];
+  return rows.map((r) => ({ name: r.name, slug: r.slug }));
+}
+
 export async function getProductsInCategory(
   categoryId: string,
   query: ProductQuery = {},

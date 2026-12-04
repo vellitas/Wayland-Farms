@@ -9,3 +9,4 @@ export * from "./abandoned-carts";
 export * from "./competitor-reports";
 export * from "./journal-posts";
 export * from "./vendors";
+export * from "./bundles";

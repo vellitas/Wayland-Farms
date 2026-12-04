@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import {
+  getBundleComponents,
   getCategories,
   getProductBySlug,
   getProductsInCategory,
@@ -48,6 +49,7 @@ export default async function ProductPage({
   const product = await getProductBySlug(slug);
   if (!product) notFound();
 
+  const bundleItems = await getBundleComponents(product.id);
   const categories = await getCategories();
   const primaryCat = categories.find((c) => product.categoryIds.includes(c.id));
   const related = primaryCat
@@ -155,6 +157,22 @@ export default async function ProductPage({
               }}
             />
           </div>
+
+          {/* What's inside a bundle */}
+          {bundleItems.length > 0 && (
+            <div className="mt-8 rounded-card border border-moss/30 bg-moss/5 p-5">
+              <p className="eyebrow">In this collection</p>
+              <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+                {bundleItems.map((b) => (
+                  <li key={b.slug} className="flex gap-2 text-sm text-ink">
+                    <span className="text-sage">🌱</span>
+                    <Link href={`/product/${b.slug}`} className="hover:text-moss">{b.name}</Link>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-xs text-stone">{bundleItems.length} full seed packets, one collection.</p>
+            </div>
+          )}
 
           {/* At a glance */}
           <div className="mt-8 rounded-card border border-sand bg-white p-5">
