@@ -56,6 +56,7 @@ export async function getMarketOpportunities(): Promise<OpportunityResult> {
     select category, title, brand, asin, clicks_360, avg_price, rating, bsr
     from market_products
     where clicks_360 > 0 and title !~* ${BUNDLE} and title !~* ${NONSEED}
+      and coalesce(brand, '') !~* 'pepper joe'
     order by clicks_360 desc`)) as unknown as {
     category: string; title: string; brand: string | null; asin: string;
     clicks_360: number; avg_price: string | null; rating: string | null; bsr: number | null;
