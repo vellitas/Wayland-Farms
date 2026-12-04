@@ -173,3 +173,51 @@ export async function sendShippingNotification(o: EmailOrder) {
   );
   await send(o.email, `Your Wayland Farms order ${o.orderNumber} has shipped`, html);
 }
+
+// ---- marketing / campaigns -------------------------------------------------
+
+const MARKETING_FROM = process.env.EMAIL_FROM_MARKETING || `${SITE_NAME} <seeds@waylandfarms.com>`;
+
+/** Branded campaign HTML with a required unsubscribe footer (CAN-SPAM). */
+export function campaignHtml(heading: string, intro: string, bodyHtml: string, unsubUrl: string): string {
+  return `<!doctype html><html><body style="margin:0;background:#efe8da;font-family:Helvetica,Arial,sans-serif;color:#1b231e;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#efe8da;padding:28px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#faf8f2;border-radius:14px;overflow:hidden;border:1px solid #e7dcc6;">
+        <tr><td style="background:#1e2e24;padding:22px 32px;">
+          <span style="font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;color:#faf8f2;letter-spacing:.3px;">Wayland Farms</span>
+        </td></tr>
+        <tr><td style="padding:32px;">
+          ${heading ? `<h1 style="font-family:Georgia,serif;font-size:24px;color:#1e2e24;margin:0 0 10px;">${heading}</h1>` : ""}
+          ${intro ? `<p style="font-size:15px;line-height:1.6;color:#3a4a40;margin:0 0 20px;">${intro}</p>` : ""}
+          ${bodyHtml}
+        </td></tr>
+        <tr><td style="padding:20px 32px;border-top:1px solid #e7dcc6;font-size:12px;color:#6d6c60;">
+          Wayland Chiles LLC · 2624 Deer Run Trl, Loxahatchee, FL 33470<br/>
+          <a href="${SITE_URL}" style="color:#33563b;">waylandfarms.com</a> ·
+          <a href="${unsubUrl}" style="color:#6d6c60;text-decoration:underline;">Unsubscribe</a>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table></body></html>`;
+}
+
+/** Send one campaign email with a List-Unsubscribe header. Returns true on success. */
+export async function sendMarketingEmail(to: string, subject: string, html: string, unsubUrl: string): Promise<boolean> {
+  if (!KEY) return false;
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: MARKETING_FROM, to, subject, html,
+        headers: { "List-Unsubscribe": `<${unsubUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+      }),
+    });
+    if (!res.ok) console.error("campaign send failed", res.status, (await res.text()).slice(0, 160));
+    return res.ok;
+  } catch (e) {
+    console.error("campaign error", (e as Error).message);
+    return false;
+  }
+}

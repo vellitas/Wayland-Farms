@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getFeaturedCategories } from "@/lib/catalog";
+import { NewsletterSignup } from "@/components/newsletter-signup";
 
 export async function SiteFooter() {
   const cats = await getFeaturedCategories(6);
@@ -11,6 +12,7 @@ export async function SiteFooter() {
           <p className="mt-3 max-w-xs text-sm text-stone">
             Rare, heirloom, and organic seeds, selected for flavor, color, and the home garden.
           </p>
+          <NewsletterSignup />
         </div>
         <nav>
           <h4 className="text-sm font-semibold text-forest">Shop</h4>
