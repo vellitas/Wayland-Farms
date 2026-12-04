@@ -38,7 +38,7 @@ pnpm db:studio      # browse data
 ## Build status
 
 - [x] **Phase 0** — monorepo, Drizzle schema, Ecwid export/import scripts
-- [ ] Phase 1 — storefront + Stripe checkout
-- [ ] Phase 2 — admin
-- [ ] Phase 3 — UX differentiators (search, compare, grow lists)
-- [ ] Phase 4 — growth (coupons, abandoned cart, accounts)
+- [x] **Phase 1** — storefront + Stripe checkout
+- [x] **Phase 2** — admin
+- [x] **Phase 3** — UX differentiators: search, compare, grow lists, chile heat/Scoville filter, bundles
+- [~] Phase 4 — growth: coupons ✓, abandoned cart ✓, accounts + reorder ✓; remaining: marketing email, loyalty
