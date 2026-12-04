@@ -31,6 +31,7 @@ export async function SiteHeader() {
         </form>
 
         <div className="ml-auto flex items-center gap-4 md:ml-0">
+          <Link href="/account" className="hidden shrink-0 text-sm font-medium text-forest hover:text-moss sm:inline">Account</Link>
           <GrowListLink />
           <CartLink />
         </div>
