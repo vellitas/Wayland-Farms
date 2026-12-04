@@ -101,7 +101,7 @@ const SUPPLY = /\b(trellis|support|stake|net|netting|row ?cover|cover|fertiliz|i
 function varietyKey(s: string): string {
   return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z0-9 ]/g, " ")
-    .replace(/\b(pepper|peppers|tomato|tomatoes|chile|chili|chilli|seeds?|organic|f1|hybrid|op|hot|sweet|the|a|mix)\b/g, " ")
+    .replace(/\b(pepper|peppers|tomato|tomatoes|chile|chili|chilli|seeds?|organic|certified|untreated|treated|bulk|f1|hybrid|op|hot|sweet|the|a|mix)\b/g, " ")
     .replace(/\s+/g, " ").trim().split(" ").filter(Boolean).sort().join(" ");
 }
 
