@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { Product } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
+import { SaveButton } from "@/components/save-button";
 
 export function ProductCard({ product }: { product: Product }) {
   return (
@@ -10,6 +11,7 @@ export function ProductCard({ product }: { product: Product }) {
       className="group flex flex-col overflow-hidden rounded-card border border-sand bg-white transition hover:shadow-lg hover:shadow-forest/5"
     >
       <div className="relative aspect-square overflow-hidden bg-parchment">
+        <SaveButton item={{ productId: product.id, slug: product.slug, name: product.name, imageUrl: product.imageUrl, priceCents: product.priceCents, daysToMaturity: product.daysToMaturity }} />
         {product.imageUrl ? (
           <Image
             src={product.imageUrl}

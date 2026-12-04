@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getCategoryTree } from "@/lib/catalog";
 import { CartLink } from "@/components/cart-link";
+import { GrowListLink } from "@/components/grow-list-link";
 
 export async function SiteHeader() {
   const tree = await getCategoryTree();
@@ -29,7 +30,8 @@ export async function SiteHeader() {
           />
         </form>
 
-        <div className="ml-auto md:ml-0">
+        <div className="ml-auto flex items-center gap-4 md:ml-0">
+          <GrowListLink />
           <CartLink />
         </div>
       </div>

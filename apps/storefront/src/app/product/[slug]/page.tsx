@@ -13,6 +13,7 @@ import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { resolveCropGuide } from "@/lib/crop-guides";
 import { ProductCard } from "@/components/product-card";
 import { AddToCart } from "@/components/add-to-cart";
+import { SaveButton } from "@/components/save-button";
 import { BotanicalRule } from "@/components/botanical";
 
 export async function generateMetadata({
@@ -156,6 +157,12 @@ export default async function ProductPage({
                 inStock: product.inStock,
               }}
             />
+            <div className="mt-3">
+              <SaveButton
+                variant="full"
+                item={{ productId: product.id, slug: product.slug, name: product.name, imageUrl: product.imageUrl, priceCents: product.priceCents, daysToMaturity: product.daysToMaturity }}
+              />
+            </div>
           </div>
 
           {/* What's inside a bundle */}
