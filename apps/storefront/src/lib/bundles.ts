@@ -1,5 +1,25 @@
 import { db, sql } from "@wayland/db";
 
+/**
+ * Recompute every bundle's own stock as the number of complete bundles its
+ * components can fill: min over components of floor(component stock / qty). Keeping
+ * it on the bundle's variant means all existing availability/oversell logic (PDP,
+ * cards, checkout clamp) works unchanged. Call after any component stock change.
+ */
+export async function syncBundleStock(): Promise<void> {
+  await db.execute(sql`
+    update variants bv set stock = sub.avail, updated_at = now()
+    from (
+      select bc.bundle_product_id pid,
+        coalesce(min(floor(cs.total / nullif(bc.quantity, 0)))::int, 0) avail
+      from bundle_components bc
+      join (select product_id, sum(stock) total from variants group by product_id) cs
+        on cs.product_id = bc.component_product_id
+      group by bc.bundle_product_id
+    ) sub
+    where bv.product_id = sub.pid and bv.stock is distinct from sub.avail`);
+}
+
 export type AdminBundle = {
   id: string;
   name: string;

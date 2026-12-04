@@ -3,6 +3,7 @@ import { db, and, eq, isNull, schema, sql } from "@wayland/db";
 import { getStripe } from "@/lib/stripe";
 import { sendOrderConfirmation, sendCartRecovery, sendNewOrderAlert } from "@/lib/email";
 import { displayStamp, makeDisplayNumber } from "@/lib/order-number";
+import { syncBundleStock } from "@/lib/bundles";
 
 export const runtime = "nodejs";
 
@@ -188,14 +189,26 @@ async function fulfill(sessionId: string) {
     });
     emailItems.push({ name, quantity, unitPriceCents });
 
-    // Decrement stock on the product's variant(s).
+    // Decrement stock. A bundle has no real stock of its own: pull from each
+    // component (qty x the bundle quantity). A normal product decrements itself.
     if (meta.productId) {
-      await db
-        .update(schema.variants)
-        .set({ stock: sql`greatest(${schema.variants.stock} - ${li.quantity ?? 1}, 0)` })
-        .where(eq(schema.variants.productId, meta.productId));
+      const comps = (await db.execute(sql`select component_product_id cid, quantity q from bundle_components where bundle_product_id = ${meta.productId}`)) as unknown as { cid: string; q: number }[];
+      if (comps.length) {
+        for (const c of comps) {
+          await db.update(schema.variants)
+            .set({ stock: sql`greatest(${schema.variants.stock} - ${quantity * c.q}, 0)` })
+            .where(eq(schema.variants.productId, c.cid));
+        }
+      } else {
+        await db.update(schema.variants)
+          .set({ stock: sql`greatest(${schema.variants.stock} - ${quantity}, 0)` })
+          .where(eq(schema.variants.productId, meta.productId));
+      }
     }
   }
+  // Recompute bundle availability from components (covers both bundle purchases and
+  // buying a single product that is a component of some bundle).
+  await syncBundleStock();
 
   // Branded order confirmation (no-op if email isn't configured).
   const emailOrder = {

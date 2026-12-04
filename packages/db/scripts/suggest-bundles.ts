@@ -16,7 +16,7 @@ import { normalizeSeedCount, costPer1000Cents } from "../../../apps/storefront/s
  */
 
 const MODEL = "claude-opus-4-8";
-const TARGET = 0.65;
+const TARGET = 0.80;
 const RARE_HEROES = ["Aji Amarillo", "Japones", "Mirasol", "Malagueta", "Apocalypse Scorpion", "Brazilian Starfish", "Habanero Golden", "Manzano Orange"];
 const RARE_EST_COST = 350; // typical rare-chile retail packet cost to us, cents
 

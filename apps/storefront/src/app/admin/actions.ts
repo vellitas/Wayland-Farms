@@ -10,6 +10,7 @@ import { sendBackInStock, sendShippingNotification } from "@/lib/email";
 import { SITE_URL } from "@/lib/site";
 import { runImport, type ImportResult } from "@/lib/ai-import";
 import { rehostImage, putImage, contentType } from "@/lib/storage";
+import { syncBundleStock } from "@/lib/bundles";
 import { createDiscount, setDiscountActive, type CreateDiscountInput } from "@/lib/discounts";
 import { generateSeoFor } from "@/lib/seo";
 import { generateEnrichment, type Enrichment } from "@/lib/enrich";
@@ -302,6 +303,8 @@ export async function updateProduct(id: string, data: ProductInput) {
   } else {
     await db.insert(schema.variants).values({ productId: id, sku: data.sku || row.slug, name: "Default", priceCents, costCents, seedCount, weightGrams, stock });
   }
+  // If this product is a bundle component, refresh derived bundle stock.
+  await syncBundleStock();
   // Primary image: paste a (licensed) URL; remote images are copied to our storage.
   const newImg = data.imageUrl.trim();
   if (newImg) {
