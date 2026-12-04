@@ -30,7 +30,6 @@ const VENDORS: V[] = [
   { name: "Harris Seeds", url: "https://www.harrisseeds.com/", rank: 60, notes: "Not a favorite, but has purchased." },
   { name: "Geo Seed", url: "https://0201.nccdn.net/1_2/000/000/185/bf3/geo-price-g26_merged-1.pdf", rank: 65, notes: "Antiquated PDF price list, no technology; good seed; never purchased yet." },
   { name: "Tomato Growers Supply", url: "https://tomatogrowers.com/", rank: 70, notes: "Good selection but generally too expensive." },
-  { name: "Pepper Joe's", url: "https://pepperjoe.com/", rank: 90, notes: "Hard-to-find only; prices eat margin even at 100 seeds; mostly for seed-increase." },
 ];
 
 async function main() {
