@@ -21,7 +21,7 @@ export async function SiteHeader() {
         <MobileMenu groups={groups} />
 
         <Link href="/" className="shrink-0">
-          <span className="font-display text-2xl font-semibold text-forest">Wayland Farms</span>
+          <span className="font-display text-xl font-semibold text-forest sm:text-2xl">Wayland Farms</span>
         </Link>
 
         <form action="/search" className="relative ml-auto hidden w-full max-w-sm md:block">
