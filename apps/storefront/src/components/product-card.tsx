@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Product } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
 import { SaveButton } from "@/components/save-button";
+import { CompareToggle } from "@/components/compare-toggle";
 
 const HEAT_META: Record<string, { label: string; flames: string }> = {
   mild: { label: "Mild", flames: "🌶" },
@@ -63,9 +64,10 @@ export function ProductCard({ product }: { product: Product }) {
           {product.name}
         </h3>
 
-        <p className="mt-auto pt-3 text-sm font-semibold text-ink">
-          {formatPrice(product.priceCents)}
-        </p>
+        <div className="mt-auto flex items-center justify-between pt-3">
+          <p className="text-sm font-semibold text-ink">{formatPrice(product.priceCents)}</p>
+          <CompareToggle item={{ productId: product.id, slug: product.slug, name: product.name, imageUrl: product.imageUrl, priceCents: product.priceCents, daysToMaturity: product.daysToMaturity, organic: product.organic, heat: product.heat }} />
+        </div>
       </div>
     </Link>
   );

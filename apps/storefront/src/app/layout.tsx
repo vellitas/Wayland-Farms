@@ -4,6 +4,8 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { CartProvider } from "@/lib/cart/cart-context";
 import { GrowListProvider } from "@/lib/grow-list/grow-list-context";
+import { CompareProvider } from "@/lib/compare/compare-context";
+import { CompareBar } from "@/components/compare-bar";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
@@ -53,9 +55,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }} />
         <CartProvider>
           <GrowListProvider>
-            <SiteHeader />
-            <main className="flex-1">{children}</main>
-            <SiteFooter />
+            <CompareProvider>
+              <SiteHeader />
+              <main className="flex-1">{children}</main>
+              <SiteFooter />
+              <CompareBar />
+            </CompareProvider>
           </GrowListProvider>
         </CartProvider>
       </body>
