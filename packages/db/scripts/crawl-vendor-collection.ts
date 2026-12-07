@@ -188,7 +188,7 @@ function cropTitleMatcher(keyword: string): RegExp {
  *  "100SD" = 100 seeds, "1M"/"5M"/"25M" = 1,000 / 5,000 / 25,000 seeds (M = mille). */
 function shopifyOfferings(prod: Record<string, unknown>): Record<string, string | boolean>[] {
   const title = String(prod.title || "").trim();
-  // Some stores (e.g. SanDia) sell single-variant products with the size baked
+  // Some stores (e.g. Sandia) sell single-variant products with the size baked
   // into the TITLE ("BULK Anaheim Pepper Seeds - 1 oz.") instead of as a variant
   // option. Pull that size out so weight-based normalization works, and clean it
   // (and a leading "BULK") off the variety name.

@@ -17,7 +17,7 @@ const VENDORS: V[] = [
   { name: "True Leaf Market", url: "https://trueleafmarket.com/", rank: 10, notes: "Preferred." },
   { name: "High Mowing Seeds", url: "https://www.highmowingseeds.com/", rank: 15, organicFocus: true, notes: "Favorite source for organic seed." },
   { name: "Seed Savers Exchange", url: "https://shop.seedsavers.org/", rank: 15, notes: "Preferred when larger quantity size options are available." },
-  { name: "SanDia Seed", url: "https://www.sandiaseed.com/collections/bulk-seeds", rank: 20, sellsByWeight: true, freeShip: 3000, notes: "Bulk by weight; free shipping over $30; hard-to-find peppers. Owner usually selects 1/2 oz." },
+  { name: "Sandia Seed", url: "https://www.sandiaseed.com/collections/bulk-seeds", rank: 20, sellsByWeight: true, freeShip: 3000, notes: "Bulk by weight; free shipping over $30; hard-to-find peppers. Owner usually selects 1/2 oz." },
   { name: "A.W. Whaley", url: "https://awhaley.com/", rank: 30 },
   { name: "Johnny's Selected Seeds", url: "https://www.johnnyseeds.com/", rank: 30 },
   { name: "Adaptive Seeds", url: "https://www.adaptiveseeds.com/", rank: 30, sellsByWeight: true, notes: "Product pages often state seeds per gram." },

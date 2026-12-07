@@ -24,7 +24,12 @@ export const DEFAULT_PACKET_SEEDS = 25; // when a product has no packet seed cou
 // count, and bias the pick toward fewer packs so a single right-sized pack beats
 // a fragmented pile that is only marginally cheaper.
 export const MAX_PACKS = 6;
-export const HANDLING_PER_PACK_CENTS = 1000;
+// A mild per-extra-pack nudge toward fewer packs on near-ties. Kept small so it never
+// outweighs real cost: the pack cap + "packet-only" deferral handle true fragmentation.
+export const HANDLING_PER_PACK_CENTS = 200;
+// A season's restock of a home-garden seed line is at most ~1/4-1/2 oz of seed, so
+// cap the target so demand never scales us into pound-scale sacks (112k chive seeds).
+export const SEEDS_CAP = 2500;
 // A pack many times larger than the need, costing real money, is an institutional
 // "bulk only" source, not a sensible restock. Flag it for a retail-size source
 // instead of auto-ordering a 50 lb sack. Cheap overshoot (e.g. a $63 ounce) is fine.
@@ -185,7 +190,7 @@ export async function getBuyPlan(): Promise<BuyPlan> {
     // How many seeds to buy: enough to refill a modest number of OUR packets
     // (scaled to demand, floored and capped), measured in our own packet size.
     const targetPackets = Math.min(RESTOCK_MAX_PACKETS, Math.max(RESTOCK_MIN_PACKETS, c.demand));
-    const seedsNeeded = targetPackets * (c.packet_seeds || DEFAULT_PACKET_SEEDS);
+    const seedsNeeded = Math.min(SEEDS_CAP, targetPackets * (c.packet_seeds || DEFAULT_PACKET_SEEDS));
 
     // Pick the offering + whole-pack quantity that covers the need for the lowest
     // EFFECTIVE cost: pack total plus a per-extra-pack handling charge, so we don't
@@ -200,12 +205,19 @@ export async function getBuyPlan(): Promise<BuyPlan> {
       });
     const cmp = (a: (typeof scored)[number], b: (typeof scored)[number]) =>
       a.eff - b.eff || Number(b.o.in_stock) - Number(a.o.in_stock) || a.packs - b.packs || a.leftover - b.leftover || a.o.preference_rank - b.o.preference_rank;
-    // Prefer picks that stay within the pack cap; fall back to the fewest-pack option
-    // only if nothing covers the need within the cap (e.g. only a tiny pack is linked).
     const capped = scored.filter((x) => x.packs <= MAX_PACKS);
-    const best = capped.length
-      ? capped.slice().sort(cmp)[0]!
-      : scored.slice().sort((a, b) => a.packs - b.packs || a.eff - b.eff)[0]!;
+    // Only tiny retail packets exist (each would need more than MAX_PACKS to cover the
+    // restock) — a pile of 12 small packets has no margin. Defer it as "no right-sized
+    // source" rather than suggest the pile.
+    if (!capped.length) {
+      const b = scored.slice().sort((a, x) => a.packs - x.packs || a.eff - x.eff)[0]!;
+      deferred.push({
+        productId: c.id, productName: c.name, stock: c.stock, demand: c.demand, reason: "bulk",
+        vendorName: b.o.vendor_name, packLabel: b.o.pack_label, priceCents: b.o.price_cents, seedCount: b.seeds,
+      });
+      continue;
+    }
+    const best = capped.slice().sort(cmp)[0]!;
     const o = best.o;
 
     // Don't push F1/hybrid restocks (seed is expensive) or institutional bulk-only
