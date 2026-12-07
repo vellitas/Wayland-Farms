@@ -65,25 +65,84 @@ async function main() {
     linked++;
   }
 
-  // 4. Subset pass: a vendor listing often omits a descriptor our product name has
-  // ("Toronjina" vs "Toronjina Cherry"), so exact match misses it and we fall back to
-  // a pricier linked vendor. Link a still-unlinked offering when its variety tokens are
-  // ALL contained in exactly ONE product's tokens. Uniqueness is the safety guard: a
-  // generic single token ("black") that fits many products stays unlinked (no mislink).
-  const prodTokens = prods.map((p) => ({ id: p.id, tokens: linkKey(p.name).split(" ").filter(Boolean) })).filter((p) => p.tokens.length);
-  const stillOpen = (await db.execute(sql`select id, variety from vendor_offerings where product_id is null`)) as unknown as { id: string; variety: string }[];
+  // Crop families, so links never cross crops (a "Diamond" pepper must not link to a
+  // "Diamond" eggplant). Maps both category names and offering crop tags to a canon.
+  const CROP_ALIAS: Record<string, string> = {
+    chile: "pepper", chiles: "pepper", pepper: "pepper", peppers: "pepper",
+    tomato: "tomato", tomatoes: "tomato", tomatillo: "tomatillo", eggplant: "eggplant",
+    corn: "corn", bean: "bean", beans: "bean", pea: "pea", peas: "pea",
+    squash: "squash", pumpkin: "pumpkin", gourd: "gourd", cucumber: "cucumber",
+    melon: "melon", melons: "melon", watermelon: "watermelon",
+    herb: "herb", herbs: "herb", flower: "flower", flowers: "flower", sunflower: "flower", sunflowers: "flower", prairie: "flower",
+    lettuce: "lettuce", greens: "greens", "leafy vegetables": "greens", "asian & mustard greens": "greens", arugula: "greens",
+    kale: "kale", chard: "chard", spinach: "spinach", carrot: "carrot", beet: "beet", radish: "radish",
+    onion: "onion", leek: "leek", celery: "celery", fennel: "fennel", okra: "okra", turnip: "turnip", artichoke: "artichoke",
+    broccoli: "brassica", cabbage: "brassica", cauliflower: "brassica", kohlrabi: "brassica", "brussels sprouts": "brassica", collard: "brassica",
+  };
+  const canon = (s?: string | null) => (s ? CROP_ALIAS[s.toLowerCase().trim()] ?? null : null);
+
+  // Product -> set of canon crops (from its categories).
+  const pcRows = (await db.execute(sql`select pc.product_id pid, c.name from product_categories pc join categories c on c.id = pc.category_id`)) as unknown as { pid: string; name: string }[];
+  const prodCrops = new Map<string, Set<string>>();
+  for (const r of pcRows) { const cr = canon(r.name); if (!cr) continue; const s = prodCrops.get(r.pid) ?? new Set(); s.add(cr); prodCrops.set(r.pid, s); }
+
+  // 4. Cleanup: unlink any offering whose crop clearly differs from its linked product
+  // (removes cross-crop mislinks). Only when BOTH crops are known, so uncertain cases stay.
+  const linkedRows = (await db.execute(sql`select id, crop, variety, product_id from vendor_offerings where product_id is not null`)) as unknown as { id: string; crop: string | null; variety: string; product_id: string }[];
+  let unlinked = 0;
+  for (const o of linkedRows) {
+    const oc = canon(o.crop); const pcs = prodCrops.get(o.product_id);
+    if (!oc || !pcs || pcs.size === 0) continue;
+    if (!pcs.has(oc)) { await db.execute(sql`update vendor_offerings set product_id = null where id = ${o.id}`); unlinked++; }
+  }
+
+  const prodTokens = prods.map((p) => ({ id: p.id, tokens: linkKey(p.name).split(" ").filter(Boolean), crops: prodCrops.get(p.id) ?? new Set<string>() })).filter((p) => p.tokens.length);
+  const prodById = new Map(prodTokens.map((p) => [p.id, p]));
+
+  // Form/type descriptors a vendor may add or drop without changing the cultivar. A
+  // subset link is only safe if the product's EXTRA words are all type words (so
+  // "Toronjina" -> "Toronjina Cherry" links, but "Calwonder" -> "Golden Calwonder"
+  // does not: "golden" is a cultivar word, not a type).
+  const TYPE = new Set(["cherry", "grape", "paste", "plum", "slicing", "slicer", "beefsteak", "cocktail", "saladette", "bell", "pickling", "bush", "pole", "bunching", "baby", "mini", "miniature", "dwarf", "cutting", "storage", "snack", "snacking", "roma", "heirloom", "standard"]);
+  // Colors/adjectives distinguish cultivars, so a LONE one of these is not a safe
+  // subset key ("Sweet Chocolate" -> just "chocolate" must not match "Mini Chocolate
+  // Bell"). A distinctive single token ("toronjina") is fine.
+  const GENERIC = new Set(["red", "yellow", "orange", "purple", "black", "white", "green", "blue", "pink", "chocolate", "golden", "gold", "brown", "striped", "speckled", "giant", "early", "large", "mix", "mixed", "mild", "dark", "light", "variegated"]);
+  const subsetOk = (ot: string[], p: { tokens: string[] }) => {
+    if (ot.length < 2 && GENERIC.has(ot[0] ?? "")) return false;
+    return ot.every((t) => p.tokens.includes(t)) && p.tokens.filter((t) => !ot.includes(t)).every((t) => TYPE.has(t));
+  };
+
+  // 4b. Undo earlier loose subset links: a same-crop link whose extra product words
+  // are NOT all type descriptors (e.g. Calwonder -> Golden Calwonder). Leaves exact
+  // links (no extra words) and genuine manual links (neither name a subset) intact.
+  let unlooped = 0;
+  for (const o of linkedRows) {
+    const p = prodById.get(o.product_id); if (!p) continue;
+    const ot = linkKey(o.variety).split(" ").filter(Boolean); if (!ot.length) continue;
+    const isSubset = ot.every((t) => p.tokens.includes(t));
+    if (isSubset && ot.length < p.tokens.length && !subsetOk(ot, p)) {
+      await db.execute(sql`update vendor_offerings set product_id = null where id = ${o.id}`); unlooped++;
+    }
+  }
+
+  // 5. Subset pass: link a still-unlinked offering when its variety tokens are all in
+  // exactly ONE product of the SAME crop and the product's extra words are all type words.
+  const stillOpen = (await db.execute(sql`select id, variety, crop from vendor_offerings where product_id is null`)) as unknown as { id: string; variety: string; crop: string | null }[];
   let linked2 = 0;
   for (const o of stillOpen) {
     const ot = linkKey(o.variety).split(" ").filter(Boolean);
     if (!ot.length) continue;
-    const matches = prodTokens.filter((p) => ot.every((t) => p.tokens.includes(t)));
-    if (matches.length !== 1) continue; // none, or ambiguous -> leave unlinked
+    const oc = canon(o.crop);
+    const matches = prodTokens.filter((p) => (!oc || p.crops.size === 0 || p.crops.has(oc)) && subsetOk(ot, p));
+    if (matches.length !== 1) continue;
     await db.execute(sql`update vendor_offerings set product_id = ${matches[0]!.id}, updated_at = now() where id = ${o.id}`);
     linkedProducts.add(matches[0]!.id);
     linked2++;
   }
 
   console.log(`Backfilled seeds-per-gram on ${backfilled} weight-sold offerings.`);
+  console.log(`Unlinked ${unlinked} cross-crop + ${unlooped} loose subset mislinks.`);
   console.log(`Linked ${linked} offerings (exact) + ${linked2} (subset) to ${linkedProducts.size} distinct products.`);
   process.exit(0);
 }
