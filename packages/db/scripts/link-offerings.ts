@@ -65,8 +65,26 @@ async function main() {
     linked++;
   }
 
+  // 4. Subset pass: a vendor listing often omits a descriptor our product name has
+  // ("Toronjina" vs "Toronjina Cherry"), so exact match misses it and we fall back to
+  // a pricier linked vendor. Link a still-unlinked offering when its variety tokens are
+  // ALL contained in exactly ONE product's tokens. Uniqueness is the safety guard: a
+  // generic single token ("black") that fits many products stays unlinked (no mislink).
+  const prodTokens = prods.map((p) => ({ id: p.id, tokens: linkKey(p.name).split(" ").filter(Boolean) })).filter((p) => p.tokens.length);
+  const stillOpen = (await db.execute(sql`select id, variety from vendor_offerings where product_id is null`)) as unknown as { id: string; variety: string }[];
+  let linked2 = 0;
+  for (const o of stillOpen) {
+    const ot = linkKey(o.variety).split(" ").filter(Boolean);
+    if (!ot.length) continue;
+    const matches = prodTokens.filter((p) => ot.every((t) => p.tokens.includes(t)));
+    if (matches.length !== 1) continue; // none, or ambiguous -> leave unlinked
+    await db.execute(sql`update vendor_offerings set product_id = ${matches[0]!.id}, updated_at = now() where id = ${o.id}`);
+    linkedProducts.add(matches[0]!.id);
+    linked2++;
+  }
+
   console.log(`Backfilled seeds-per-gram on ${backfilled} weight-sold offerings.`);
-  console.log(`Linked ${linked} offerings to ${linkedProducts.size} distinct products (exact variety match).`);
+  console.log(`Linked ${linked} offerings (exact) + ${linked2} (subset) to ${linkedProducts.size} distinct products.`);
   process.exit(0);
 }
 main().catch((e) => { console.error(e); process.exit(1); });
