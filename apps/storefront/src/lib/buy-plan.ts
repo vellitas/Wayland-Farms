@@ -1,5 +1,6 @@
 import { db, sql } from "@wayland/db";
 import { normalizeSeedCount, costPer1000Cents, speciesOf, sameVariety } from "./sourcing-math";
+import { getOnOrderProductIds } from "./purchase-orders";
 
 /**
  * Buy-plan optimizer. From restock needs (low/out of stock with real demand or a
@@ -127,7 +128,11 @@ export async function getBuyPlan(): Promise<BuyPlan> {
     id: string; name: string; stock: number; demand: number; waitlist: number; packet_seeds: number; f1: boolean;
   }[];
 
-  if (candidates.length === 0) return { orders: [], totalCents: 0, unsourced: [], deferred: [], candidates: 0 };
+  // Hold back anything already on order: seed is on the way, so don't tell the owner
+  // to buy it again until the purchase order is received (or cancelled).
+  const onOrder = await getOnOrderProductIds();
+  const active = candidates.filter((c) => !onOrder.has(c.id));
+  if (active.length === 0) return { orders: [], totalCents: 0, unsourced: [], deferred: [], candidates: 0 };
 
   const offerings = (await db.execute(sql`
     select o.id, o.product_id, o.vendor_id, ven.name vendor_name, ven.preference_rank,
@@ -176,7 +181,7 @@ export async function getBuyPlan(): Promise<BuyPlan> {
   const unsourced: BuyPlan["unsourced"] = [];
   const deferred: BuyPlan["deferred"] = [];
 
-  for (const c of candidates) {
+  for (const c of active) {
     const opts = byProduct.get(c.id) ?? [];
     if (opts.length === 0) {
       const sp = speciesOf(c.name);
@@ -261,6 +266,6 @@ export async function getBuyPlan(): Promise<BuyPlan> {
     totalCents: orderList.reduce((s, v) => s + v.subtotalCents, 0),
     unsourced,
     deferred: deferred.sort((a, b) => b.demand - a.demand),
-    candidates: candidates.length,
+    candidates: active.length,
   };
 }
