@@ -123,14 +123,17 @@ function DraftCard({ order, products }: { order: PurchaseOrder; products: Produc
             className="w-16 rounded border border-sand px-1.5 py-0.5 text-right" /></label>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <p className="mt-3 text-xs text-stone">Is this seed you'll pack into stock, or an expense with nothing to shelve (postage, supplies)?</p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2">
         <button onClick={() => act(() => approveDraft(order.id, "on_order"))} disabled={pending}
-          className="rounded-full bg-forest px-3 py-1.5 text-sm font-medium text-cream hover:bg-forest/90 disabled:opacity-50" title="Seed on the way; you'll receive it into stock later">
-          Approve as on-order
+          className="rounded-full bg-forest px-3 py-1.5 text-sm font-medium text-cream hover:bg-forest/90 disabled:opacity-50"
+          title="Seed you'll pack into packets. Records the purchase and holds these varieties out of the buy plan; you add packet stock later with Mark received.">
+          Approve → seed to stock
         </button>
         <button onClick={() => act(() => approveDraft(order.id, "received"))} disabled={pending}
-          className="rounded-full bg-moss px-3 py-1.5 text-sm font-medium text-cream hover:bg-moss/90 disabled:opacity-50" title="Expense or already in hand; records it without a receiving step">
-          Approve as received
+          className="rounded-full bg-moss px-3 py-1.5 text-sm font-medium text-cream hover:bg-moss/90 disabled:opacity-50"
+          title="Postage, supplies, or any cost with no inventory to add. Records it as an expense; there is no stock step.">
+          Approve → expense only
         </button>
         <button onClick={() => { if (confirm("Discard this draft?")) act(() => deletePurchaseOrder(order.id)); }} disabled={pending}
           className="rounded-full border border-sand px-3 py-1.5 text-sm text-stone hover:border-clay hover:text-clay disabled:opacity-50">Discard</button>
