@@ -132,15 +132,16 @@ const normTokens = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-
   .split(/\s+/).filter(Boolean);
 
 async function matchProductId(description: string, products: { id: string; tokens: string[] }[]): Promise<string | null> {
-  const t = normTokens(description);
-  if (t.length === 0) return null;
-  const tset = new Set(t);
+  // Distinct tokens only: a name that repeats a word ("Carbon Tomato ... Tomato")
+  // must not get credit twice, or it ties the real match and nothing links.
+  const tset = new Set(normTokens(description));
+  if (tset.size === 0) return null;
   let best: { id: string; score: number } | null = null;
   let tie = false;
   for (const p of products) {
     if (p.tokens.length === 0) continue;
     const inter = p.tokens.filter((x) => tset.has(x)).length;
-    const score = inter / Math.max(t.length, p.tokens.length); // Jaccard-ish on the larger set
+    const score = inter / Math.max(tset.size, p.tokens.length); // Jaccard-ish on the larger set
     if (!best || score > best.score) { best = { id: p.id, score }; tie = false; }
     else if (score === best.score) tie = true;
   }
@@ -159,7 +160,7 @@ export async function ingestReceiptEmail(email: InboundEmail): Promise<IngestRes
   }
 
   const prodRows = (await db.execute(sql`select id, name from products where enabled = true`)) as unknown as { id: string; name: string }[];
-  const products = prodRows.map((p) => ({ id: p.id, tokens: normTokens(p.name) }));
+  const products = prodRows.map((p) => ({ id: p.id, tokens: [...new Set(normTokens(p.name))] }));
 
   const vendorRow = (await db.execute(sql`select id from vendors where name ilike ${parsed.vendor} limit 1`)) as unknown as { id: string }[];
   const vendorId = vendorRow[0]?.id ?? null;
