@@ -15,9 +15,33 @@ import { variants } from "./variants";
  * and how many packets it yields, then that variant's stock is incremented.
  */
 export const purchaseOrderStatus = pgEnum("purchase_order_status", [
+  "draft", // parsed from an emailed receipt, awaiting the owner's review
   "on_order", // placed with the vendor, not yet in hand
   "received", // seed arrived and stock was added
   "cancelled",
+]);
+
+/**
+ * Schedule F expense buckets (the owner files Schedule F). Seed bought to repack
+ * and resell is a cost of resale items (Part I, line 1b); everything else maps to
+ * a Part II expense line. Drives the year-end tax report.
+ */
+export const scheduleFCategory = pgEnum("schedule_f_category", [
+  "resale_items", // Part I, line 1b - cost of seed/goods bought for resale
+  "seeds_plants", // line 26 - seeds and plants (grown, not resold)
+  "supplies", // line 28 - supplies purchased (packaging, labels, office)
+  "freight", // line 18 - freight and trucking (EasyPost postage, inbound shipping)
+  "chemicals", // line 11
+  "fertilizers", // line 17 - fertilizers and lime
+  "repairs", // line 25 - repairs and maintenance
+  "storage", // line 27 - storage and warehousing
+  "utilities", // line 30
+  "rent_lease", // line 24
+  "insurance", // line 20
+  "taxes_licenses", // line 29 - taxes
+  "car_truck", // line 10 - car and truck expenses
+  "fuel", // line 19 - gasoline, fuel, oil
+  "other", // line 32 - other expenses
 ]);
 
 export const purchaseOrders = pgTable("purchase_orders", {
@@ -29,8 +53,14 @@ export const purchaseOrders = pgTable("purchase_orders", {
   reference: text("reference"), // vendor order number / confirmation, if any
   placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
   receivedAt: timestamp("received_at", { withTimezone: true }),
-  // Line-item total; shipping/tax live in notes for now (we optimize to free shipping).
+  // Money. totalCents is the line-item subtotal; grand total = subtotal + shipping + tax.
   totalCents: integer("total_cents").notNull().default(0),
+  shippingCents: integer("shipping_cents").notNull().default(0),
+  taxCents: integer("tax_cents").notNull().default(0),
+  // Provenance: "manual" (entered in admin) or "email" (parsed from a forwarded receipt).
+  source: text("source").notNull().default("manual"),
+  emailFrom: text("email_from"), // sender of the forwarded receipt, when source = email
+  rawText: text("raw_text"), // the receipt text we parsed, kept for audit/re-parse
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -48,6 +78,9 @@ export const purchaseOrderItems = pgTable("purchase_order_items", {
   quantity: integer("quantity").notNull().default(1), // number of packs bought
   seedCount: integer("seed_count"), // seeds in ONE pack (estimate ok)
   unitPriceCents: integer("unit_price_cents").notNull(), // price of ONE pack
+  // Schedule F bucket for this line. Seed for resale defaults to resale_items;
+  // postage to freight; office/packaging to supplies. Null = not yet categorized.
+  scheduleFCategory: scheduleFCategory("schedule_f_category"),
   // Receiving: the seed becomes packets of one of our variants.
   stockedVariantId: uuid("stocked_variant_id").references(() => variants.id, { onDelete: "set null" }),
   packetsAdded: integer("packets_added"),

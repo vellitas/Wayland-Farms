@@ -3,7 +3,8 @@
 import { useMemo, useState, useTransition } from "react";
 import { formatPrice } from "@/lib/format";
 import type { PurchaseOrder, POItem } from "@/lib/purchase-orders";
-import { createPurchaseOrder, receivePurchaseOrder, setPurchaseOrderStatus, deletePurchaseOrder, type POInput } from "./actions";
+import { createPurchaseOrder, receivePurchaseOrder, setPurchaseOrderStatus, deletePurchaseOrder, updatePoItem, updateDraftOrder, approveDraft, type POInput } from "./actions";
+import { CATEGORY_LABELS, SCHEDULE_F_CATEGORIES, type ScheduleFCategory } from "@/lib/schedule-f";
 
 type Vendor = { id: string; name: string };
 type Product = { id: string; name: string };
@@ -20,19 +21,22 @@ type LineDraft = {
 const blankLine = (): LineDraft => ({ key: Math.random().toString(36).slice(2), productName: "", packLabel: "", quantity: "1", seedCount: "", unitPrice: "" });
 
 const STATUS_BADGE: Record<PurchaseOrder["status"], string> = {
+  draft: "bg-sand text-stone",
   on_order: "bg-ochre/20 text-ink",
   received: "bg-moss/15 text-moss-600",
   cancelled: "bg-clay/15 text-clay",
 };
-const STATUS_LABEL: Record<PurchaseOrder["status"], string> = { on_order: "On order", received: "Received", cancelled: "Cancelled" };
+const STATUS_LABEL: Record<PurchaseOrder["status"], string> = { draft: "Draft", on_order: "On order", received: "Received", cancelled: "Cancelled" };
 
 export function PurchaseOrdersManager({ orders, vendors, products }: { orders: PurchaseOrder[]; vendors: Vendor[]; products: Product[] }) {
   const [creating, setCreating] = useState(false);
+  const drafts = orders.filter((o) => o.status === "draft");
+  const rest = orders.filter((o) => o.status !== "draft");
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-stone">{orders.length} order{orders.length === 1 ? "" : "s"} on file</p>
+        <p className="text-sm text-stone">{rest.length} order{rest.length === 1 ? "" : "s"} on file{drafts.length ? ` · ${drafts.length} draft${drafts.length === 1 ? "" : "s"} to review` : ""}</p>
         <button
           onClick={() => setCreating((v) => !v)}
           className="rounded-full bg-forest px-4 py-2 text-sm font-medium text-cream hover:bg-forest/90"
@@ -43,15 +47,123 @@ export function PurchaseOrdersManager({ orders, vendors, products }: { orders: P
 
       {creating && <CreateForm vendors={vendors} products={products} onDone={() => setCreating(false)} />}
 
-      {orders.length === 0 ? (
+      {drafts.length > 0 && (
+        <section className="rounded-xl border border-ochre/50 bg-ochre/10 p-4">
+          <h2 className="font-medium text-ink">Receipts to review ({drafts.length})</h2>
+          <p className="mt-0.5 text-xs text-stone">Parsed from forwarded receipts. Check the vendor, categories, and seed matches, then approve. Nothing counts toward stock or taxes until you do.</p>
+          <div className="mt-3 space-y-3">
+            {drafts.map((o) => <DraftCard key={o.id} order={o} products={products} />)}
+          </div>
+        </section>
+      )}
+
+      {rest.length === 0 ? (
         <p className="rounded-xl border border-sand bg-white p-6 text-sm text-stone">
-          No purchase orders yet. Log one when you buy seed from a vendor and it will be tracked here through receiving.
+          No purchase orders yet. Log one when you buy seed from a vendor, or forward a receipt to receipts@waylandfarms.com.
         </p>
       ) : (
         <div className="space-y-4">
-          {orders.map((o) => <OrderCard key={o.id} order={o} />)}
+          {rest.map((o) => <OrderCard key={o.id} order={o} />)}
         </div>
       )}
+    </div>
+  );
+}
+
+function DraftCard({ order, products }: { order: PurchaseOrder; products: Product[] }) {
+  const [pending, start] = useTransition();
+  const [vendorName, setVendorName] = useState(order.vendorName);
+  const [shipping, setShipping] = useState((order.shippingCents / 100).toFixed(2));
+  const [tax, setTax] = useState((order.taxCents / 100).toFixed(2));
+  const act = (fn: () => Promise<void>) => start(async () => { await fn(); });
+  const itemsTotal = order.items.reduce((s, i) => s + i.quantity * i.unitPriceCents, 0);
+  const grand = itemsTotal + Math.round((parseFloat(shipping) || 0) * 100) + Math.round((parseFloat(tax) || 0) * 100);
+
+  return (
+    <div className="rounded-lg border border-sand bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <input value={vendorName} onChange={(e) => setVendorName(e.target.value)}
+            onBlur={() => vendorName.trim() && vendorName !== order.vendorName && act(() => updateDraftOrder(order.id, { vendorName }))}
+            className="rounded-lg border border-sand px-2 py-1 text-sm font-medium text-forest" />
+          {order.reference && <span className="text-xs text-stone">#{order.reference}</span>}
+          <span className="rounded-full bg-sand px-2 py-0.5 text-[11px] text-stone">from {order.emailFrom ?? "email"}</span>
+        </div>
+        <span className="text-sm text-stone">placed {order.placedAt ? new Date(order.placedAt).toLocaleDateString() : "?"} · <strong className="text-ink">{formatPrice(grand)}</strong></span>
+      </div>
+
+      <table className="mt-3 w-full text-sm">
+        <tbody>
+          {order.items.map((it) => (
+            <tr key={it.id} className="border-t border-sand/60 align-top">
+              <td className="py-1.5 pr-2">
+                <div className="text-ink">{it.description}</div>
+                <ProductPicker item={it} products={products} onPending={act} />
+              </td>
+              <td className="py-1.5 pr-2 text-right whitespace-nowrap text-stone">
+                {it.quantity > 1 ? `${it.quantity} × ` : ""}{it.packLabel ?? ""}
+              </td>
+              <td className="py-1.5 pr-2 text-right whitespace-nowrap">{formatPrice(it.unitPriceCents * it.quantity)}</td>
+              <td className="py-1.5">
+                <CategorySelect item={it} onPending={act} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <label className="flex items-center gap-1 text-stone">Shipping $
+          <input inputMode="decimal" value={shipping} onChange={(e) => setShipping(e.target.value)}
+            onBlur={() => act(() => updateDraftOrder(order.id, { shippingCents: Math.round((parseFloat(shipping) || 0) * 100) }))}
+            className="w-16 rounded border border-sand px-1.5 py-0.5 text-right" /></label>
+        <label className="flex items-center gap-1 text-stone">Tax $
+          <input inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)}
+            onBlur={() => act(() => updateDraftOrder(order.id, { taxCents: Math.round((parseFloat(tax) || 0) * 100) }))}
+            className="w-16 rounded border border-sand px-1.5 py-0.5 text-right" /></label>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button onClick={() => act(() => approveDraft(order.id, "on_order"))} disabled={pending}
+          className="rounded-full bg-forest px-3 py-1.5 text-sm font-medium text-cream hover:bg-forest/90 disabled:opacity-50" title="Seed on the way; you'll receive it into stock later">
+          Approve as on-order
+        </button>
+        <button onClick={() => act(() => approveDraft(order.id, "received"))} disabled={pending}
+          className="rounded-full bg-moss px-3 py-1.5 text-sm font-medium text-cream hover:bg-moss/90 disabled:opacity-50" title="Expense or already in hand; records it without a receiving step">
+          Approve as received
+        </button>
+        <button onClick={() => { if (confirm("Discard this draft?")) act(() => deletePurchaseOrder(order.id)); }} disabled={pending}
+          className="rounded-full border border-sand px-3 py-1.5 text-sm text-stone hover:border-clay hover:text-clay disabled:opacity-50">Discard</button>
+      </div>
+    </div>
+  );
+}
+
+function CategorySelect({ item, onPending }: { item: POItem; onPending: (fn: () => Promise<void>) => void }) {
+  return (
+    <select value={item.scheduleFCategory ?? "other"}
+      onChange={(e) => onPending(() => updatePoItem(item.id, { scheduleFCategory: e.target.value as ScheduleFCategory }))}
+      className="w-full rounded-lg border border-sand px-2 py-1 text-xs">
+      {SCHEDULE_F_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
+    </select>
+  );
+}
+
+function ProductPicker({ item, products, onPending }: { item: POItem; products: Product[]; onPending: (fn: () => Promise<void>) => void }) {
+  const current = item.productId ? (item.productName ?? "linked") : "";
+  const [val, setVal] = useState(current);
+  return (
+    <div className="mt-0.5 flex items-center gap-1">
+      <span className="text-[11px] text-stone">matches:</span>
+      <input list={`prod-${item.id}`} value={val} placeholder="(no catalog match)"
+        onChange={(e) => setVal(e.target.value)}
+        onBlur={() => {
+          const p = products.find((x) => x.name.toLowerCase() === val.trim().toLowerCase());
+          const next = val.trim() === "" ? null : p?.id;
+          if (next !== undefined && next !== item.productId) onPending(() => updatePoItem(item.id, { productId: next }));
+        }}
+        className="w-56 max-w-full rounded border border-sand px-1.5 py-0.5 text-[11px]" />
+      <datalist id={`prod-${item.id}`}>{products.map((p) => <option key={p.id} value={p.name} />)}</datalist>
     </div>
   );
 }
@@ -198,11 +310,15 @@ function OrderCard({ order }: { order: PurchaseOrder }) {
                 {it.quantity > 1 ? `${it.quantity} × ` : ""}{it.packLabel ?? (it.seedCount ? `${it.seedCount} seeds` : "")}
               </td>
               <td className="py-1.5 pl-4 text-right">{formatPrice(it.unitPriceCents * it.quantity)}</td>
+              <td className="py-1.5 pl-4 w-40"><CategorySelect item={it} onPending={act} /></td>
             </tr>
           ))}
         </tbody>
       </table>
 
+      {(order.shippingCents > 0 || order.taxCents > 0) && (
+        <p className="mt-2 text-xs text-stone">+ {formatPrice(order.shippingCents)} shipping{order.taxCents > 0 ? ` · ${formatPrice(order.taxCents)} tax` : ""} · total <strong className="text-ink">{formatPrice(order.totalCents + order.shippingCents + order.taxCents)}</strong></p>
+      )}
       {order.notes && <p className="mt-2 text-xs text-stone">{order.notes}</p>}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

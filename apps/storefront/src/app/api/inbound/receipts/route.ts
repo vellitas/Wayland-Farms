@@ -1,0 +1,72 @@
+import { ingestReceiptEmail, type InboundEmail } from "@/lib/receipts";
+import { sendReceiptParsed } from "@/lib/email";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60; // AI parse + attachments can take a while
+
+/**
+ * Inbound receipt webhook. Whatever carries mail for receipts@waylandfarms.com
+ * (a Cloudflare Email Worker, Amazon SES + Lambda, or an inbound-parse provider)
+ * POSTs the message here as JSON. We authenticate with a shared secret, parse the
+ * receipt with Claude, and store it as a DRAFT purchase order for the owner to
+ * approve. Transport-agnostic: the body just needs from/subject/text/html and
+ * optional base64 attachments.
+ */
+
+function authorized(req: Request): boolean {
+  const secret = process.env.RECEIPTS_WEBHOOK_SECRET;
+  if (!secret) return false;
+  const auth = req.headers.get("authorization");
+  const header = req.headers.get("x-receipts-secret");
+  const url = new URL(req.url);
+  const token = url.searchParams.get("token"); // allow ?token= for simple Worker setups
+  return auth === `Bearer ${secret}` || header === secret || token === secret;
+}
+
+// Accept a few common inbound-parse shapes so we don't force one provider's schema.
+function normalize(body: Record<string, unknown>): InboundEmail {
+  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+  const from = str(body.from) ?? str(body.sender) ?? str(body.From);
+  const subject = str(body.subject) ?? str(body.Subject);
+  const text = str(body.text) ?? str(body.plain) ?? str(body["text-plain"]) ?? str(body.TextBody);
+  const html = str(body.html) ?? str(body.HtmlBody) ?? str(body["body-html"]);
+  const rawAtt = (body.attachments ?? body.Attachments) as unknown;
+  const attachments = Array.isArray(rawAtt)
+    ? rawAtt.map((a: Record<string, unknown>) => ({
+        filename: str(a.filename) ?? str(a.Name) ?? str(a.name),
+        contentType: str(a.contentType) ?? str(a.ContentType) ?? str(a.type),
+        content: str(a.content) ?? str(a.Content) ?? str(a.data) ?? "",
+      })).filter((a) => a.content)
+    : undefined;
+  return { from, subject, text, html, attachments };
+}
+
+export async function POST(req: Request) {
+  if (!authorized(req)) return new Response("unauthorized", { status: 401 });
+
+  let body: Record<string, unknown>;
+  try { body = (await req.json()) as Record<string, unknown>; }
+  catch { return new Response("bad request: expected JSON", { status: 400 }); }
+
+  const email = normalize(body);
+  if (!email.text && !email.html && !(email.attachments && email.attachments.length)) {
+    return new Response("bad request: no email content", { status: 400 });
+  }
+
+  try {
+    const result = await ingestReceiptEmail(email);
+    if (!result.isReceipt) {
+      return Response.json({ ok: true, ignored: true, reason: "not a purchase receipt" });
+    }
+    const admins = (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (admins.length) {
+      try { await sendReceiptParsed(admins, { vendorName: result.vendorName, itemCount: result.itemCount, totalCents: result.totalCents }); }
+      catch { /* notification is best-effort */ }
+    }
+    return Response.json({ ok: true, purchaseOrderId: result.id, vendor: result.vendorName, items: result.itemCount });
+  } catch (e) {
+    console.error("receipt ingest failed", (e as Error).message);
+    return new Response("parse failed", { status: 500 });
+  }
+}

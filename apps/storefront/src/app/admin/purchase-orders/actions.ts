@@ -100,3 +100,54 @@ export async function deletePurchaseOrder(orderId: string): Promise<void> {
   revalidatePath("/admin/purchase-orders");
   revalidatePath("/admin/sourcing");
 }
+
+// ---- receipt-draft review --------------------------------------------------
+
+type PoItemPatch = {
+  scheduleFCategory?: typeof schema.scheduleFCategory.enumValues[number];
+  productId?: string | null;
+  quantity?: number;
+  unitPriceCents?: number;
+  description?: string;
+};
+
+export async function updatePoItem(itemId: string, patch: PoItemPatch): Promise<void> {
+  await requireAdmin();
+  const set: Record<string, unknown> = {};
+  if (patch.scheduleFCategory !== undefined) set.scheduleFCategory = patch.scheduleFCategory;
+  if (patch.productId !== undefined) set.productId = patch.productId || null;
+  if (patch.quantity !== undefined) set.quantity = Math.max(1, patch.quantity);
+  if (patch.unitPriceCents !== undefined) set.unitPriceCents = Math.max(0, Math.round(patch.unitPriceCents));
+  if (patch.description !== undefined) set.description = patch.description.trim();
+  if (Object.keys(set).length === 0) return;
+  await db.update(schema.purchaseOrderItems).set(set).where(eq(schema.purchaseOrderItems.id, itemId));
+  revalidatePath("/admin/purchase-orders");
+  revalidatePath("/admin/taxes");
+}
+
+export async function updateDraftOrder(orderId: string, patch: { vendorName?: string; reference?: string | null; placedAt?: string | null; shippingCents?: number; taxCents?: number }): Promise<void> {
+  await requireAdmin();
+  const set: Record<string, unknown> = { updatedAt: new Date() };
+  if (patch.vendorName !== undefined && patch.vendorName.trim()) set.vendorName = patch.vendorName.trim();
+  if (patch.reference !== undefined) set.reference = patch.reference?.trim() || null;
+  if (patch.placedAt !== undefined) set.placedAt = patch.placedAt ? new Date(patch.placedAt + "T12:00:00Z") : null;
+  if (patch.shippingCents !== undefined) set.shippingCents = Math.max(0, Math.round(patch.shippingCents));
+  if (patch.taxCents !== undefined) set.taxCents = Math.max(0, Math.round(patch.taxCents));
+  await db.update(schema.purchaseOrders).set(set).where(eq(schema.purchaseOrders.id, orderId));
+  revalidatePath("/admin/purchase-orders");
+  revalidatePath("/admin/taxes");
+}
+
+/** Approve a parsed draft: recompute its subtotal from the (possibly edited) items
+ *  and move it out of draft. "on_order" for seed still to receive into stock,
+ *  "received" for expenses / things already in hand. */
+export async function approveDraft(orderId: string, status: "on_order" | "received"): Promise<void> {
+  await requireAdmin();
+  const rows = (await db.execute(sql`select coalesce(sum(quantity * unit_price_cents), 0)::int subtotal from purchase_order_items where purchase_order_id = ${orderId}`)) as unknown as { subtotal: number }[];
+  await db.update(schema.purchaseOrders)
+    .set({ status, totalCents: rows[0]?.subtotal ?? 0, receivedAt: status === "received" ? new Date() : null, updatedAt: new Date() })
+    .where(eq(schema.purchaseOrders.id, orderId));
+  revalidatePath("/admin/purchase-orders");
+  revalidatePath("/admin/sourcing");
+  revalidatePath("/admin/taxes");
+}

@@ -174,6 +174,16 @@ export async function sendShippingNotification(o: EmailOrder) {
   await send(o.email, `Your Wayland Farms order ${o.orderNumber} has shipped`, html);
 }
 
+/** Nudge the owner that a forwarded receipt was parsed into a draft to review. */
+export async function sendReceiptParsed(to: string[], args: { vendorName: string; itemCount: number; totalCents: number }) {
+  const html = layout(
+    `Receipt ready to review`,
+    `A forwarded receipt from <strong>${escapeHtml(args.vendorName)}</strong> was parsed into a draft purchase order (${args.itemCount} item${args.itemCount === 1 ? "" : "s"}, <strong>${formatPrice(args.totalCents)}</strong>).`,
+    `<p style="margin-top:16px;"><a href="${SITE_URL}/admin/purchase-orders" style="color:#33563b;">Review and approve it</a></p>`,
+  );
+  await send(to, `Receipt to review: ${args.vendorName} · ${formatPrice(args.totalCents)}`, html);
+}
+
 // ---- marketing / campaigns -------------------------------------------------
 
 const MARKETING_FROM = process.env.EMAIL_FROM_MARKETING || `${SITE_NAME} <seeds@waylandfarms.com>`;

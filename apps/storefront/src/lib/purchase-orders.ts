@@ -19,6 +19,7 @@ export type POItem = {
   quantity: number;
   seedCount: number | null;
   unitPriceCents: number;
+  scheduleFCategory: string | null;
   stockedVariantId: string | null;
   packetsAdded: number | null;
   receivedAt: string | null;
@@ -29,32 +30,38 @@ export type PurchaseOrder = {
   id: string;
   vendorId: string | null;
   vendorName: string;
-  status: "on_order" | "received" | "cancelled";
+  status: "draft" | "on_order" | "received" | "cancelled";
   reference: string | null;
   placedAt: string;
   receivedAt: string | null;
   totalCents: number;
+  shippingCents: number;
+  taxCents: number;
+  source: string;
+  emailFrom: string | null;
   notes: string | null;
   items: POItem[];
 };
 
 export async function getPurchaseOrders(): Promise<PurchaseOrder[]> {
   const orders = (await db.execute(sql`
-    select id, vendor_id, vendor_name, status, reference, placed_at, received_at, total_cents, notes
+    select id, vendor_id, vendor_name, status, reference, placed_at, received_at, total_cents,
+      shipping_cents, tax_cents, source, email_from, notes
     from purchase_orders order by placed_at desc, created_at desc`)) as unknown as {
     id: string; vendor_id: string | null; vendor_name: string; status: PurchaseOrder["status"];
-    reference: string | null; placed_at: string; received_at: string | null; total_cents: number; notes: string | null;
+    reference: string | null; placed_at: string; received_at: string | null; total_cents: number;
+    shipping_cents: number; tax_cents: number; source: string; email_from: string | null; notes: string | null;
   }[];
   if (orders.length === 0) return [];
 
   const items = (await db.execute(sql`
     select i.id, i.purchase_order_id, i.product_id, p.name product_name, i.offering_id, i.description,
-      i.pack_label, i.quantity, i.seed_count, i.unit_price_cents, i.stocked_variant_id, i.packets_added, i.received_at
+      i.pack_label, i.quantity, i.seed_count, i.unit_price_cents, i.schedule_f_category, i.stocked_variant_id, i.packets_added, i.received_at
     from purchase_order_items i left join products p on p.id = i.product_id
     order by i.created_at`)) as unknown as {
     id: string; purchase_order_id: string; product_id: string | null; product_name: string | null;
     offering_id: string | null; description: string; pack_label: string | null; quantity: number;
-    seed_count: number | null; unit_price_cents: number; stocked_variant_id: string | null;
+    seed_count: number | null; unit_price_cents: number; schedule_f_category: string | null; stocked_variant_id: string | null;
     packets_added: number | null; received_at: string | null;
   }[];
 
@@ -81,7 +88,8 @@ export async function getPurchaseOrders(): Promise<PurchaseOrder[]> {
     arr.push({
       id: i.id, productId: i.product_id, productName: i.product_name, offeringId: i.offering_id,
       description: i.description, packLabel: i.pack_label, quantity: i.quantity, seedCount: i.seed_count,
-      unitPriceCents: i.unit_price_cents, stockedVariantId: i.stocked_variant_id, packetsAdded: i.packets_added,
+      unitPriceCents: i.unit_price_cents, scheduleFCategory: i.schedule_f_category,
+      stockedVariantId: i.stocked_variant_id, packetsAdded: i.packets_added,
       receivedAt: i.received_at, variants: (i.product_id && variantsByProduct.get(i.product_id)) || [],
     });
     itemsByOrder.set(i.purchase_order_id, arr);
@@ -89,7 +97,8 @@ export async function getPurchaseOrders(): Promise<PurchaseOrder[]> {
 
   return orders.map((o) => ({
     id: o.id, vendorId: o.vendor_id, vendorName: o.vendor_name, status: o.status, reference: o.reference,
-    placedAt: o.placed_at, receivedAt: o.received_at, totalCents: o.total_cents, notes: o.notes,
+    placedAt: o.placed_at, receivedAt: o.received_at, totalCents: o.total_cents,
+    shippingCents: o.shipping_cents, taxCents: o.tax_cents, source: o.source, emailFrom: o.email_from, notes: o.notes,
     items: itemsByOrder.get(o.id) ?? [],
   }));
 }
