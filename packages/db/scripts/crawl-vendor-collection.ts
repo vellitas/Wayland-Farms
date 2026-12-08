@@ -71,12 +71,17 @@ async function get(url: string): Promise<string> {
   };
   let res = await once(url);
   // Retry via the scraping proxy only on a genuine BLOCK (403 / 429 / 5xx / network
-  // error / suspiciously tiny body), never on a 404. Stale category links 404; proxying
-  // them wastes seconds and ~10 proxy credits each for nothing.
-  const blocked = res.status !== 404 && (!res.ok || res.body.length < 500);
+  // error / suspiciously tiny body / Cloudflare JS-challenge page), never on a 404.
+  // Stale category links 404; proxying them wastes seconds and ~10 proxy credits each
+  // for nothing.
+  const blocked = res.status !== 404 && (!res.ok || res.body.length < 500 || CHALLENGE.test(res.body));
   if (blocked && process.env.SCRAPER_PROXY_TEMPLATE) res = await once(proxied(url));
   return res.body;
 }
+// A Cloudflare interstitial ("Verifying your connection...", Turnstile/JS challenge)
+// returns HTTP 200 with a multi-KB body, so the size/status check below can't see it.
+// Treat it as a block so we retry through the render proxy (which solves the challenge).
+const CHALLENGE = /verifying your connection|just a moment\.\.\.|challenge-platform|cf-browser-verification|__cf_chl|checking if the site connection is secure|enable javascript and cookies to continue/i;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Parse a size string into seedCount + weightGrams. Handles human labels
