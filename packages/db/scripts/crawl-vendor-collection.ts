@@ -344,13 +344,20 @@ async function main() {
   const vendor = await db.query.vendors.findFirst({ where: eq(schema.vendors.name, vendorName), columns: { id: true } });
   if (!vendor) throw new Error(`Vendor not found: ${vendorName}`);
 
-  const origin = new URL(collectionUrl).origin;
-  const collectionPath = new URL(collectionUrl).pathname.toLowerCase();
+  // Direct product mode: a /products/ URL (or comma-separated list of them) re-crawls
+  // just those pages and skips collection discovery. Lets us backfill specific products.
+  const directList = collectionUrl.includes("/products/")
+    ? collectionUrl.split(",").map((u) => { try { return new URL(u.trim()).pathname; } catch { return ""; } }).filter(Boolean)
+    : null;
+  const firstUrl = collectionUrl.split(",")[0]!.trim();
+  const origin = new URL(firstUrl).origin;
+  const collectionPath = new URL(firstUrl).pathname.toLowerCase();
   // Non-product paths (nav, categories, account, blog, etc.) to exclude.
   const STOP = /\/(vegetables|fruit|flower|herb|collections?|categor|cart|account|wishlist|login|register|sign|blog|articles?|news|pages?|search|gift|events?|location|request|rewards?|policies|about|contact|catalog|scs)\b/i;
   // Product links: contain the crop keyword, not a nav/category path, shallow path (works
   // for Shopify /products/x-pepper and root-level /x-pepper alike).
   const toPath = (h: string) => { try { return new URL(h, origin).pathname.toLowerCase(); } catch { return ""; } };
+  if (!directList) {
   // Store-wide Shopify feed: for vendors with no per-crop collection (e.g. Organic
   // India), pass the root /products.json and we keep only titles matching the crop.
   if (/\/products\.json(\?|$)/i.test(collectionUrl)) {
@@ -465,8 +472,9 @@ async function main() {
     }
   }
   }
-  const list = [...paths];
-  console.log(`Found ${list.length} ${crop} products in ${vendorName}. Crawling (rate-limited ${delayMs}ms)...`);
+  } // end collection-discovery (skipped in direct product mode)
+  const list = directList ?? [...paths];
+  console.log(`${directList ? "Re-crawling" : "Found"} ${list.length} ${directList ? "product page(s)" : crop + " products"} in ${vendorName}. Crawling (rate-limited ${delayMs}ms)...`);
 
   let added = 0, skipped = 0, failed = 0, skippedExisting = 0;
   for (const path of list) {
