@@ -17,11 +17,18 @@ export const maxDuration = 60; // AI parse + attachments can take a while
 function authorized(req: Request): boolean {
   const secret = process.env.RECEIPTS_WEBHOOK_SECRET;
   if (!secret) return false;
-  const auth = req.headers.get("authorization");
-  const header = req.headers.get("x-receipts-secret");
-  const url = new URL(req.url);
-  const token = url.searchParams.get("token"); // allow ?token= for simple Worker setups
-  return auth === `Bearer ${secret}` || header === secret || token === secret;
+  const auth = req.headers.get("authorization") ?? "";
+  if (auth === `Bearer ${secret}`) return true;
+  // Postmark (and most inbound providers) can send HTTP Basic Auth: accept the
+  // secret as either the username or the password.
+  if (auth.startsWith("Basic ")) {
+    try {
+      const [user, pass] = Buffer.from(auth.slice(6), "base64").toString("utf8").split(":");
+      if (user === secret || pass === secret) return true;
+    } catch { /* malformed header */ }
+  }
+  if (req.headers.get("x-receipts-secret") === secret) return true;
+  return new URL(req.url).searchParams.get("token") === secret; // ?token= for simple setups
 }
 
 // Accept a few common inbound-parse shapes so we don't force one provider's schema.
