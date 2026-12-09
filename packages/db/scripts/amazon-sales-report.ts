@@ -54,7 +54,9 @@ async function main() {
     for (const line of lines.slice(1)) {
       if (!line) continue; const c = line.split("\t");
       const date = (c[2] ?? "").slice(0, 10); if (date < CUTOFF) continue;
-      if (c[4] !== "Shipped") { if (c[4] === "Cancelled") cancelled++; continue; }
+      // All "Shipped*" variants are real sales (Shipped, Shipped - Delivered to Buyer,
+      // Shipped - Picked Up). Cancelled/Pending are not.
+      const status = c[4] ?? ""; if (!status.startsWith("Shipped")) { if (status === "Cancelled") cancelled++; continue; }
       const itemId = (c[34] ?? "").trim(); if (itemId && seen.has(itemId)) continue; if (itemId) seen.add(itemId);
       const sku = (c[11] ?? "").trim(); if (!sku) continue;
       soldAny.add(sku);
@@ -121,11 +123,13 @@ async function main() {
   // the window. Split by stock so no-stock dead listings (safe to close) are distinct.
   const del: string[][] = [["SKU", "Title", "Channel", "Status", "Stock", "Bucket"]];
   let delNoStock = 0, delStock = 0;
+  const chan = { "FBA/no-stock": 0, "FBA/stock": 0, "FBM/no-stock": 0, "FBM/stock": 0 } as Record<string, number>;
   for (const [sku, l] of listing) {
     if (soldAny.has(sku)) continue;
     const q = parseInt(l.qty || "0", 10) || 0;
     const bucket = q > 0 ? "has stock - review/liquidate" : "no stock - safe to delist";
     if (q > 0) delStock++; else delNoStock++;
+    const key = `${l.channel || "?"}/${q > 0 ? "stock" : "no-stock"}`; if (key in chan) chan[key]!++;
     del.push([sku, l.title, l.channel, l.status, l.qty, bucket]);
   }
   del.sort((a, b) => a[5]!.localeCompare(b[5]!) || a[1]!.localeCompare(b[1]!));
@@ -139,6 +143,7 @@ async function main() {
   console.log(`Top 12 reprice wins:`);
   for (const r of rep.slice(1, 13)) console.log(`  ${r[0].padEnd(17)} $${r[2]}->$${r[4]}  ${r[5]}u  +$${r[6]}/yr  ${r[1]}`);
   console.log(`\nDelist candidates (zero sales in window): ${delNoStock} no-stock (safe) + ${delStock} with-stock = ${delNoStock + delStock} of ${listing.size} listings`);
+  console.log(`  by channel: FBA ${chan["FBA/no-stock"]} no-stock / ${chan["FBA/stock"]} stock (clean signal) | FBM ${chan["FBM/no-stock"]} no-stock / ${chan["FBM/stock"]} stock (vacation-confounded)`);
   console.log(`\nWrote amazon-sales-cumulative.csv + fbm-reprice.csv + fbm-reprice-feed.tsv + delist-candidates.csv to ~/Downloads`);
   process.exit(0);
 }
