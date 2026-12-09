@@ -13,6 +13,13 @@ import { stripHtml, type InboundEmail } from "./receipts";
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY
 const MODEL = "claude-opus-4-8";
 
+// Normalized, meaningful words of a product/line name (drops form words so a vendor's
+// "German Pink Heirloom Tomato Seeds" matches our "German Pink Heirloom Organic Tomato Seeds").
+const nameTokens = (s: string): string[] => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+  .replace(/[^a-z0-9 ]/g, " ")
+  .replace(/\b(seeds?|organic|f1|hybrid|op|the|a|of|wayland|chiles)\b/g, " ")
+  .split(/\s+/).filter(Boolean);
+
 export type AmazonParsedItem = { description: string; sku: string; quantity: number; unitPriceCents: number };
 export type AmazonParsedOrder = {
   isAmazonOrder: boolean;
@@ -91,6 +98,29 @@ export async function ingestAmazonOrderEmail(email: InboundEmail): Promise<Amazo
 
   const vrows = (await db.execute(sql`select v.id, v.sku, v.name variant_name, v.product_id, p.name product_name from variants v join products p on p.id = v.product_id`)) as unknown as { id: string; sku: string; variant_name: string; product_id: string; product_name: string }[];
   const bySku = new Map(vrows.map((v) => [v.sku, v]));
+  // Amazon SellerSKUs don't match our internal SKUs, so SKU lookup usually misses.
+  // Fall back to a conservative product-name match (distinct tokens, single best
+  // over 0.6), picking a variant of the matched product when it has exactly one.
+  const byProduct = new Map<string, { name: string; tokens: Set<string>; variants: typeof vrows }>();
+  for (const v of vrows) {
+    const e = byProduct.get(v.product_id) ?? { name: v.product_name, tokens: new Set(nameTokens(v.product_name)), variants: [] as typeof vrows };
+    e.variants.push(v);
+    byProduct.set(v.product_id, e);
+  }
+  const matchByName = (desc: string): typeof vrows[number] | undefined => {
+    const t = new Set(nameTokens(desc));
+    if (t.size === 0) return undefined;
+    let best: { pid: string; score: number } | null = null, tie = false;
+    for (const [pid, e] of byProduct) {
+      const inter = [...e.tokens].filter((x) => t.has(x)).length;
+      const score = e.tokens.size ? inter / Math.max(t.size, e.tokens.size) : 0;
+      if (!best || score > best.score) { best = { pid, score }; tie = false; }
+      else if (score === best.score) tie = true;
+    }
+    if (!best || best.score < 0.6 || tie) return undefined;
+    const e = byProduct.get(best.pid)!;
+    return e.variants.length === 1 ? e.variants[0] : ({ ...e.variants[0]!, id: "", variant_name: "" }); // product match; variant only if unambiguous
+  };
 
   const nextNum = Number(((await db.execute(sql`select coalesce(max(order_number), 1000)::int + 1 as next from orders`)) as unknown as { next: number }[])[0]?.next ?? 1001);
   const address = { name: p.buyerName, street1: p.street1, street2: p.street2, city: p.city, state: p.state, postalCode: p.postalCode, country: p.country };
@@ -116,15 +146,15 @@ export async function ingestAmazonOrderEmail(email: InboundEmail): Promise<Amazo
   }).returning({ id: schema.orders.id });
 
   for (const it of p.items) {
-    const match = it.sku ? bySku.get(it.sku) : undefined;
+    const match = (it.sku ? bySku.get(it.sku) : undefined) ?? matchByName(it.description);
     const qty = it.quantity > 0 ? it.quantity : 1;
     await db.insert(schema.orderItems).values({
       orderId: order!.id,
       productId: match?.product_id ?? null,
-      variantId: match?.id ?? null,
+      variantId: match?.id || null, // "" from a product-only name match => no specific variant
       sku: it.sku || "AMZN",
       name: it.description || match?.product_name || it.sku || "item",
-      variantName: match?.variant_name ?? null,
+      variantName: match?.variant_name || null,
       quantity: qty,
       unitPriceCents: Math.max(0, it.unitPriceCents),
     });
