@@ -85,7 +85,7 @@ const SYSTEM = `You read ONE forwarded purchase receipt (an order confirmation o
 - isReceipt: true if this really is a purchase receipt/invoice; false for anything else (newsletters, shipping-only notifications with no charge, marketing). If false, return empty items.
 Never use em-dashes.`;
 
-function stripHtml(html: string): string {
+export function stripHtml(html: string): string {
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#\d+;/g, " ")
     .replace(/\s+/g, " ").trim().slice(0, 40000);

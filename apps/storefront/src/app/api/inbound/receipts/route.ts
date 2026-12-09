@@ -1,4 +1,5 @@
 import { ingestReceiptEmail, type InboundEmail } from "@/lib/receipts";
+import { ingestAmazonOrderEmail } from "@/lib/amazon-email";
 import { sendReceiptParsed } from "@/lib/email";
 
 export const runtime = "nodejs";
@@ -49,6 +50,15 @@ function normalize(body: Record<string, unknown>): InboundEmail {
   return { from, subject, text, html, attachments };
 }
 
+// The address the mail was sent to, used to route amazon@ (sales orders) vs
+// receipts@ (purchases). Handles Postmark (To/ToFull/OriginalRecipient) and others.
+function recipient(body: Record<string, unknown>): string {
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const toFull = (body.ToFull ?? body.to_full) as unknown;
+  const fromFull = Array.isArray(toFull) ? toFull.map((t: Record<string, unknown>) => str(t.Email)).join(" ") : "";
+  return `${str(body.To)} ${str(body.to)} ${str(body.recipient)} ${str(body.OriginalRecipient)} ${fromFull}`.toLowerCase();
+}
+
 export async function POST(req: Request) {
   if (!authorized(req)) return new Response("unauthorized", { status: 401 });
 
@@ -59,6 +69,19 @@ export async function POST(req: Request) {
   const email = normalize(body);
   if (!email.text && !email.html && !(email.attachments && email.attachments.length)) {
     return new Response("bad request: no email content", { status: 400 });
+  }
+
+  // amazon@ → Amazon sales order; everything else → vendor purchase receipt.
+  if (recipient(body).includes("amazon@")) {
+    try {
+      const r = await ingestAmazonOrderEmail(email);
+      if (!r.isAmazonOrder) return Response.json({ ok: true, ignored: true, reason: "not an Amazon order" });
+      if (r.duplicate) return Response.json({ ok: true, duplicate: true, orderId: r.id, order: r.orderNumber });
+      return Response.json({ ok: true, orderId: r.id, order: r.orderNumber, items: r.items });
+    } catch (e) {
+      console.error("amazon order ingest failed", (e as Error).message);
+      return new Response("parse failed", { status: 500 });
+    }
   }
 
   try {
