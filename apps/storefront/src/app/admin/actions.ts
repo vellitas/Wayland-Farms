@@ -111,6 +111,34 @@ export async function updateOrder(
   }
 }
 
+/** Override an order's shipping address (customer correction, bad import, etc.).
+ *  Does not reprint an already-purchased label; the admin UI warns when one exists. */
+export async function updateShippingAddress(
+  orderId: string,
+  addr: { name?: string; company?: string; street1?: string; street2?: string; city?: string; state?: string; postalCode?: string; country?: string; phone?: string },
+) {
+  await requireAdmin();
+  const clean: Record<string, string> = {};
+  for (const [k, v] of Object.entries(addr)) {
+    const t = (v ?? "").toString().trim();
+    if (t) clean[k] = t;
+  }
+  if (!clean.street1 || !clean.city || !clean.state || !clean.postalCode) {
+    return { ok: false as const, error: "Street, city, state, and ZIP are all required." };
+  }
+  await db
+    .update(schema.orders)
+    .set({
+      shippingAddress: clean,
+      ...(clean.name ? { shippingName: clean.name } : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.orders.id, orderId));
+  revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/admin/orders");
+  return { ok: true as const };
+}
+
 /** Resolve an order's ship-to address and parcel weight for EasyPost. */
 async function orderShip(orderId: string) {
   const order = await db.query.orders.findFirst({ where: eq(schema.orders.id, orderId) });

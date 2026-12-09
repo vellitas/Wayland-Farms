@@ -6,6 +6,7 @@ import { orderDisplay } from "@/lib/order-number";
 import { FulfillmentForm } from "./fulfillment-form";
 import { LabelPanel } from "./label-panel";
 import { DeleteOrder } from "./delete-order";
+import { AddressForm } from "./address-form";
 
 export const dynamic = "force-dynamic";
 
@@ -79,19 +80,12 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             </dl>
           </section>
 
-          <section className="rounded-xl border border-sand bg-white p-5 text-sm">
-            <h2 className="font-medium text-forest">Customer</h2>
-            <p className="mt-2 text-ink">{order.email}</p>
-            {order.shippingName && <p className="mt-3 font-medium text-ink">{order.shippingName}</p>}
-            {addr && (
-              <p className="text-stone">
-                {[addr.street1, addr.street2].filter(Boolean).join(", ")}
-                <br />
-                {[addr.city, addr.state, addr.postalCode].filter(Boolean).join(", ")}
-                {addr.country ? `, ${addr.country}` : ""}
-              </p>
-            )}
-          </section>
+          <AddressForm
+            orderId={order.id}
+            email={order.email}
+            initial={{ name: order.shippingName ?? undefined, ...(addr ?? {}) }}
+            labelBought={!!order.shippingLabelUrl}
+          />
         </div>
 
         {/* Fulfillment + label controls */}
