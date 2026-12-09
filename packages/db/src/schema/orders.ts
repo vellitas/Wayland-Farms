@@ -11,8 +11,15 @@ export const orders = pgTable("orders", {
   // Internal sequential number (distinct from the uuid). Allocated at creation.
   orderNumber: integer("order_number").notNull().unique(),
   // Human-facing order number, e.g. "WF-261201-03" (WF + date + that day's count).
-  // This is what shows on the packing slip, admin, and emails.
+  // This is what shows on the packing slip, admin, and emails. For Amazon orders
+  // we show the Amazon order number here instead.
   displayNumber: text("display_number"),
+
+  // Sales channel: "web" (our Stripe storefront) or "amazon" (imported via SP-API).
+  channel: text("channel").notNull().default("web"),
+  // External order id for non-web channels (the Amazon order number). Unique so a
+  // re-sync never duplicates an order.
+  externalId: text("external_id").unique(),
 
   customerId: uuid("customer_id").references(() => customers.id),
   email: text("email").notNull(), // captured even for guest checkout
