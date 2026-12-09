@@ -5,9 +5,13 @@ import "server-only";
  *
  * Auth is Login-with-Amazon only (current SP-API no longer requires AWS SigV4):
  * a long-lived refresh token is exchanged for a short-lived access token, sent as
- * x-amz-access-token. Personal data (the buyer's shipping address) is NOT returned
- * by the normal access token; you first mint a Restricted Data Token (RDT) scoped
- * to the address path and use THAT as the access token for the address call.
+ * x-amz-access-token.
+ *
+ * We deliberately use only the NON-PII Orders role: order id, items (SKU/qty/price),
+ * totals, and status. We do NOT request the buyer's name/address (that needs the
+ * restricted Direct-to-Consumer Shipping role + Amazon's security review). Amazon
+ * prints the shipping label when you buy postage there, so we don't need the address
+ * in-app, and buyer PII never enters our database.
  *
  * Everything no-ops with a clear error until these env vars are set:
  *   AMAZON_LWA_CLIENT_ID, AMAZON_LWA_CLIENT_SECRET, AMAZON_SP_REFRESH_TOKEN
@@ -99,26 +103,5 @@ export async function getOrderItems(orderId: string): Promise<AmazonOrderItem[]>
   return data.payload.OrderItems ?? [];
 }
 
-// ---- Shipping address (PII, via Restricted Data Token) ---------------------
-
-/** Mint an RDT scoped to one order's address + buyer-info paths. Requires the
- *  app to hold the approved PII role, or Amazon returns 403. */
-async function restrictedToken(orderId: string): Promise<string> {
-  const data = await spFetch<{ restrictedDataToken: string }>("/tokens/2021-03-01/restrictedDataToken", {
-    method: "POST",
-    body: {
-      restrictedResources: [
-        { method: "GET", path: `/orders/v0/orders/${orderId}/address`, dataElements: ["shippingAddress"] },
-        { method: "GET", path: `/orders/v0/orders/${orderId}/buyerInfo`, dataElements: ["buyerInfo"] },
-      ],
-    },
-  });
-  return data.restrictedDataToken;
-}
-
-export type AmazonShipAddress = { Name?: string; AddressLine1?: string; AddressLine2?: string; City?: string; StateOrRegion?: string; PostalCode?: string; CountryCode?: string; Phone?: string };
-export async function getOrderAddress(orderId: string): Promise<AmazonShipAddress | null> {
-  const rdt = await restrictedToken(orderId);
-  const data = await spFetch<{ payload: { ShippingAddress?: AmazonShipAddress } }>(`/orders/v0/orders/${orderId}/address`, { accessToken: rdt });
-  return data.payload.ShippingAddress ?? null;
-}
+// No shipping-address / buyer-info calls here on purpose: that is restricted PII we
+// deliberately do not request. See the file header.
