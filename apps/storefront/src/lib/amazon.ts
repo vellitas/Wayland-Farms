@@ -105,3 +105,65 @@ export async function getOrderItems(orderId: string): Promise<AmazonOrderItem[]>
 
 // No shipping-address / buyer-info calls here on purpose: that is restricted PII we
 // deliberately do not request. See the file header.
+
+// ---- Listings management (Product Listing role; NO PII, no questionnaire) ---
+//
+// The Listings Items API (2021-08-01) lets us reprice, CLOSE (deactivate, keeps the
+// listing so it is recoverable), reactivate, and (loudly) permanently delete. Close is
+// patchListingsItem removing the sellable offer; delete is deleteListingsItem and forces
+// a rebuild. Needs AMAZON_SELLER_ID (merchant token) in addition to the LWA vars.
+// Every write supports dryRun (Amazon mode=VALIDATION_PREVIEW) so we validate before committing.
+
+function sellerId(): string {
+  const id = process.env.AMAZON_SELLER_ID;
+  if (!id) throw new Error("AMAZON_SELLER_ID (merchant token) is required for listings calls.");
+  return id;
+}
+const primaryMarketplace = () => marketplaceIds().split(",")[0]!;
+
+export type ListingPatch = { op: "add" | "replace" | "delete"; path: string; value?: unknown };
+
+/** Current attributes/offers for a SKU. Inspect this to confirm the product-type schema
+ *  before any bulk write (schemas vary by product type, e.g. PLANT_SEED). */
+export async function getListingsItem<T = unknown>(sku: string): Promise<T> {
+  return spFetch<T>(`/listings/2021-08-01/items/${sellerId()}/${encodeURIComponent(sku)}`, {
+    query: { marketplaceIds: marketplaceIds(), includedData: "summaries,attributes,offers,fulfillmentAvailability,issues" },
+  });
+}
+
+/** Raw patch. dryRun uses VALIDATION_PREVIEW (validate, do not commit). */
+export async function patchListingsItem<T = unknown>(sku: string, productType: string, patches: ListingPatch[], opts: { dryRun?: boolean } = {}): Promise<T> {
+  return spFetch<T>(`/listings/2021-08-01/items/${sellerId()}/${encodeURIComponent(sku)}`, {
+    method: "PATCH",
+    query: { marketplaceIds: marketplaceIds(), mode: opts.dryRun ? "VALIDATION_PREVIEW" : undefined },
+    body: { productType, patches },
+  });
+}
+
+/** Set the listing price. */
+export function repriceListing(sku: string, productType: string, price: number, opts?: { dryRun?: boolean }) {
+  return patchListingsItem(sku, productType, [{
+    op: "replace", path: "/attributes/purchasable_offer",
+    value: [{ marketplace_id: primaryMarketplace(), currency: "USD", our_price: [{ schedule: [{ value_with_tax: price }] }] }],
+  }], opts);
+}
+
+/** CLOSE (deactivate): remove the sellable offer while keeping the listing recoverable. */
+export function closeListing(sku: string, productType: string, opts?: { dryRun?: boolean }) {
+  return patchListingsItem(sku, productType, [{ op: "delete", path: "/attributes/fulfillment_availability" }], opts);
+}
+
+/** Reactivate a closed FBM listing by restoring its offer quantity. */
+export function reactivateListing(sku: string, productType: string, quantity: number, opts?: { dryRun?: boolean }) {
+  return patchListingsItem(sku, productType, [{
+    op: "add", path: "/attributes/fulfillment_availability",
+    value: [{ fulfillment_channel_code: "DEFAULT", quantity }],
+  }], opts);
+}
+
+/** Permanent delete. Destructive: bringing it back needs a full rebuild. Named loudly. */
+export async function deleteListingPermanently(sku: string): Promise<unknown> {
+  return spFetch(`/listings/2021-08-01/items/${sellerId()}/${encodeURIComponent(sku)}`, {
+    method: "DELETE", query: { marketplaceIds: marketplaceIds() },
+  });
+}

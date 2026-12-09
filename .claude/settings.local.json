@@ -19,7 +19,9 @@
       "Skill(claude-api)",
       "WebFetch(domain:docs.easypost.com)",
       "WebFetch(domain:support.easypost.com)",
-      "WebFetch(domain:checkthat.ai)"
+      "WebFetch(domain:checkthat.ai)",
+      "WebFetch(domain:feedvisor.com)",
+      "WebFetch(domain:www.ecomengine.com)"
     ]
   }
 }
