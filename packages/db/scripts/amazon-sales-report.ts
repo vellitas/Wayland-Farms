@@ -19,7 +19,10 @@ const HOME = process.env.HOME!;
 const DATA_DIR = process.env.DATA_DIR || join(HOME, "Downloads/amazon-sales");
 const DOWNLOADS = join(HOME, "Downloads");
 const CUTOFF = "2023-01-01"; // ignore ancient history (e.g. a 2016 sample) in sales totals
-const REFERRAL = 0.15, FBA_FEE = 3.06;
+// REFERRAL 15% is the flat Home/Lawn-&-Garden rate; some categories give 8% at/under
+// $10 (verify per listing). FBA_FEE uses the 2026 Low-Price FBA small-standard rate
+// (~$2.77, auto-applied when the all-in price is <= $10) rather than the standard fee.
+const REFERRAL = 0.15, FBA_FEE = 2.77;
 // Real FBM economics (US), measured Jul-Aug 2026. Buyer pays SHIP_COLLECTED on top
 // of the item; seller pays US_LABEL for the tracked Buy Shipping label; Amazon takes
 // the referral on item + shipping. Canada FBM is paused (unprofitable at any sane rate).
