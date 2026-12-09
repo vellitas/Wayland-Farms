@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, eq, schema } from "@wayland/db";
 import { ProductForm } from "@/app/admin/products/product-form";
+import { InventoryPanel } from "./inventory-panel";
 import type { ProductInput } from "@/app/admin/actions";
 
 export const dynamic = "force-dynamic";
@@ -49,8 +50,14 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
       <p className="mt-1 text-sm text-stone">
         {p.name} · <a href={`/product/${p.slug}`} target="_blank" rel="noreferrer" className="text-moss hover:underline">view on store ↗</a>
       </p>
+      {v && (
+        <div className="mt-6">
+          <InventoryPanel variantId={v.id} stock={v.stock} amazonStock={v.amazonStock} />
+        </div>
+      )}
       <div className="mt-6">
-        <ProductForm productId={id} initial={initial} />
+        {/* key on stock so a Send-to-FBA transfer remounts the form with the fresh local count */}
+        <ProductForm key={v?.stock ?? 0} productId={id} initial={initial} />
       </div>
     </div>
   );

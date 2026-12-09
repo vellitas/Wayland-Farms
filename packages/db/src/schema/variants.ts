@@ -25,7 +25,10 @@ export const variants = pgTable("variants", {
   weightGrams: integer("weight_grams"), // shipping weight
 
   // Inventory (per-SKU). trackInventory=false → always purchasable.
+  // `stock` is LOCAL inventory (what we ship: web + Amazon FBM). `amazonStock` is
+  // units sent to Amazon FBA (Amazon ships those). Sending to FBA moves local→amazon.
   stock: integer("stock").notNull().default(0),
+  amazonStock: integer("amazon_stock").notNull().default(0),
   lowStockThreshold: integer("low_stock_threshold"),
 
   position: integer("position").notNull().default(0),

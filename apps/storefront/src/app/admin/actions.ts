@@ -111,6 +111,23 @@ export async function updateOrder(
   }
 }
 
+/** Move packets from local stock to Amazon FBA (a physical shipment to Amazon).
+ *  Reduces local stock and raises Amazon stock by the amount actually available. */
+export async function transferToAmazonFba(variantId: string, qty: number): Promise<{ ok: boolean; stock?: number; amazonStock?: number; error?: string }> {
+  await requireAdmin();
+  const n = Math.max(1, Math.floor(qty || 0));
+  // Right-hand sides see the pre-update row, so amazon_stock rises by min(n, stock)
+  // while stock drops by n (floored at 0) — a clean transfer with no overshoot.
+  const rows = (await db.execute(sql`
+    update variants
+    set amazon_stock = amazon_stock + least(${n}, stock), stock = greatest(0, stock - ${n}), updated_at = now()
+    where id = ${variantId}
+    returning stock, amazon_stock`)) as unknown as { stock: number; amazon_stock: number }[];
+  if (!rows.length) return { ok: false, error: "Variant not found" };
+  revalidatePath("/admin/products");
+  return { ok: true, stock: rows[0]!.stock, amazonStock: rows[0]!.amazon_stock };
+}
+
 /** Override an order's shipping address (customer correction, bad import, etc.).
  *  Does not reprint an already-purchased label; the admin UI warns when one exists. */
 export async function updateShippingAddress(

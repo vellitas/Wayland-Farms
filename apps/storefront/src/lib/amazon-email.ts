@@ -25,6 +25,7 @@ export type AmazonParsedOrder = {
   isAmazonOrder: boolean;
   orderNumber: string;
   orderDate: string; // yyyy-mm-dd or ""
+  fulfillmentChannel: string; // "FBA" (Amazon ships) | "FBM" (we ship)
   currency: string; // "usd" | "cad" | ...
   buyerName: string;
   street1: string; street2: string; city: string; state: string; postalCode: string; country: string;
@@ -38,6 +39,7 @@ const SCHEMA = {
     isAmazonOrder: { type: "boolean" },
     orderNumber: { type: "string" },
     orderDate: { type: "string" },
+    fulfillmentChannel: { type: "string", enum: ["FBA", "FBM"] },
     currency: { type: "string" },
     buyerName: { type: "string" },
     street1: { type: "string" }, street2: { type: "string" }, city: { type: "string" },
@@ -55,12 +57,13 @@ const SCHEMA = {
     },
     subtotalCents: { type: "integer" }, shippingCents: { type: "integer" }, taxCents: { type: "integer" }, totalCents: { type: "integer" },
   },
-  required: ["isAmazonOrder", "orderNumber", "orderDate", "currency", "buyerName", "street1", "street2", "city", "state", "postalCode", "country", "items", "subtotalCents", "shippingCents", "taxCents", "totalCents"],
+  required: ["isAmazonOrder", "orderNumber", "orderDate", "fulfillmentChannel", "currency", "buyerName", "street1", "street2", "city", "state", "postalCode", "country", "items", "subtotalCents", "shippingCents", "taxCents", "totalCents"],
 } as const;
 
 const SYSTEM = `You read ONE forwarded Amazon SELLER order-notification email (e.g. "You have a new order", "Sold, ship now") and extract it as structured data for the seller to fulfill. Facts only from the email; never invent.
 - orderNumber: the Amazon order id, usually like 123-1234567-1234567. Keep the exact format.
 - orderDate: order/purchase date as YYYY-MM-DD if shown, else "".
+- fulfillmentChannel: "FBA" if the email says Fulfilled by Amazon / Amazon will ship; "FBM" if it is merchant-fulfilled (a "ship now" / you-ship notification). Default "FBM" when unclear.
 - currency: ISO lowercase from the amounts ("usd", "cad", ...). Default "usd" if unclear.
 - buyerName + street1, street2, city, state, postalCode, country: the SHIP-TO address. Leave "" for any part not shown. country as 2-letter code (US, CA).
 - items: one per line. description = the product title; sku = the seller SKU if shown (else the ASIN, else ""); quantity (integer); unitPriceCents = price of ONE unit in integer cents (if only a line total is shown, divide by quantity).
@@ -126,6 +129,7 @@ export async function ingestAmazonOrderEmail(email: InboundEmail): Promise<Amazo
   const address = { name: p.buyerName, street1: p.street1, street2: p.street2, city: p.city, state: p.state, postalCode: p.postalCode, country: p.country };
   const cleanAddr = Object.fromEntries(Object.entries(address).filter(([, v]) => (v ?? "").toString().trim()));
   const subtotal = p.subtotalCents || p.items.reduce((s, i) => s + i.quantity * i.unitPriceCents, 0);
+  const fba = p.fulfillmentChannel?.toUpperCase() === "FBA";
 
   const [order] = await db.insert(schema.orders).values({
     orderNumber: nextNum,
@@ -142,6 +146,7 @@ export async function ingestAmazonOrderEmail(email: InboundEmail): Promise<Amazo
     currency: (p.currency || "usd").toLowerCase(),
     shippingName: p.buyerName || null,
     shippingAddress: cleanAddr,
+    staffNote: `Amazon ${fba ? "FBA" : "FBM"}`,
     ...(p.orderDate && /^\d{4}-\d{2}-\d{2}$/.test(p.orderDate) ? { createdAt: new Date(p.orderDate + "T12:00:00Z") } : {}),
   }).returning({ id: schema.orders.id });
 
@@ -158,6 +163,12 @@ export async function ingestAmazonOrderEmail(email: InboundEmail): Promise<Amazo
       quantity: qty,
       unitPriceCents: Math.max(0, it.unitPriceCents),
     });
+    // Draw down the right pool: FBA sales reduce Amazon-held stock, FBM sales reduce
+    // local stock (we ship those). Only when we resolved a specific variant.
+    if (match?.id) {
+      if (fba) await db.execute(sql`update variants set amazon_stock = greatest(0, amazon_stock - ${qty}), updated_at = now() where id = ${match.id}`);
+      else await db.execute(sql`update variants set stock = greatest(0, stock - ${qty}), updated_at = now() where id = ${match.id}`);
+    }
   }
   return { id: order!.id, orderNumber: p.orderNumber, items: p.items.length, isAmazonOrder: true };
 }
