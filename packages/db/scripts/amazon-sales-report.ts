@@ -45,6 +45,7 @@ const csv = (rows: string[][]) => rows.map((r) => r.map((c) => (/[",\n]/.test(c)
 async function main() {
   type Agg = { sku: string; asin: string; title: string; units: number; rev: number; fba: number; fbm: number };
   const bySku = new Map<string, Agg>(); const seen = new Set<string>();
+  const soldAny = new Set<string>(); // any SKU shipped in any currency (for delist decisions)
   let totUnits = 0, totRev = 0, cancelled = 0, minD = "9999", maxD = "0";
   let cadUnits = 0, cadRev = 0; // Canada marketplace, reported separately (listings prices are USD)
   for (const f of readdirSync(DATA_DIR).filter((x) => x.endsWith(".txt") || x.endsWith(".tsv"))) {
@@ -56,6 +57,7 @@ async function main() {
       if (c[4] !== "Shipped") { if (c[4] === "Cancelled") cancelled++; continue; }
       const itemId = (c[34] ?? "").trim(); if (itemId && seen.has(itemId)) continue; if (itemId) seen.add(itemId);
       const sku = (c[11] ?? "").trim(); if (!sku) continue;
+      soldAny.add(sku);
       const qty = parseInt(c[14] || "0", 10) || 0; const price = parseFloat(c[16] || "0") || 0;
       const fba = /amazon/i.test(c[5] ?? "");
       // Keep CAD out of the USD margin/reprice math; count it for a summary note. Blank
@@ -115,6 +117,20 @@ async function main() {
   const feed = [["sku", "price"], ...rep.slice(1).map((r) => [r[0]!, r[4]!])];
   writeFileSync(join(DOWNLOADS, "fbm-reprice-feed.tsv"), feed.map((r) => r.join("\t")).join("\n"));
 
+  // Delist candidates: current listings whose SKU never shipped (any currency) in
+  // the window. Split by stock so no-stock dead listings (safe to close) are distinct.
+  const del: string[][] = [["SKU", "Title", "Channel", "Status", "Stock", "Bucket"]];
+  let delNoStock = 0, delStock = 0;
+  for (const [sku, l] of listing) {
+    if (soldAny.has(sku)) continue;
+    const q = parseInt(l.qty || "0", 10) || 0;
+    const bucket = q > 0 ? "has stock - review/liquidate" : "no stock - safe to delist";
+    if (q > 0) delStock++; else delNoStock++;
+    del.push([sku, l.title, l.channel, l.status, l.qty, bucket]);
+  }
+  del.sort((a, b) => a[5]!.localeCompare(b[5]!) || a[1]!.localeCompare(b[1]!));
+  writeFileSync(join(DOWNLOADS, "delist-candidates.csv"), csv(del));
+
   console.log(`Window ${minD} -> ${maxD} (${Math.round(spanDays)} days, x${annualize.toFixed(2)} to annualize)`);
   console.log(`Shipped (USD): ${totUnits} units, $${totRev.toFixed(2)} | ${list.length} SKUs | FBA ${list.reduce((s, x) => s + x.fba, 0)} / FBM ${list.reduce((s, x) => s + x.fbm, 0)} | cancelled excl ${cancelled}`);
   if (cadUnits) console.log(`Canada (CAD, separate): ${cadUnits} units, CA$${cadRev.toFixed(2)}`);
@@ -122,7 +138,8 @@ async function main() {
   console.log(`\nFBM reprice candidates: ${rep.length - 1} listings, est annual uplift $${totalUplift.toFixed(0)}`);
   console.log(`Top 12 reprice wins:`);
   for (const r of rep.slice(1, 13)) console.log(`  ${r[0].padEnd(17)} $${r[2]}->$${r[4]}  ${r[5]}u  +$${r[6]}/yr  ${r[1]}`);
-  console.log(`\nWrote amazon-sales-cumulative.csv + fbm-reprice.csv to ~/Downloads`);
+  console.log(`\nDelist candidates (zero sales in window): ${delNoStock} no-stock (safe) + ${delStock} with-stock = ${delNoStock + delStock} of ${listing.size} listings`);
+  console.log(`\nWrote amazon-sales-cumulative.csv + fbm-reprice.csv + fbm-reprice-feed.tsv + delist-candidates.csv to ~/Downloads`);
   process.exit(0);
 }
 main().catch((e) => { console.error(e); process.exit(1); });
