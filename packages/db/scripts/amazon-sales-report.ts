@@ -20,6 +20,11 @@ const DATA_DIR = process.env.DATA_DIR || join(HOME, "Downloads/amazon-sales");
 const DOWNLOADS = join(HOME, "Downloads");
 const CUTOFF = "2023-01-01"; // ignore ancient history (e.g. a 2016 sample) in sales totals
 const REFERRAL = 0.15, FBA_FEE = 3.06;
+// Real FBM economics (US), measured Jul-Aug 2026. Buyer pays SHIP_COLLECTED on top
+// of the item; seller pays US_LABEL for the tracked Buy Shipping label; Amazon takes
+// the referral on item + shipping. Canada FBM is paused (unprofitable at any sane rate).
+const SHIP_COLLECTED = 5.68; // current domestic standard charge; raising it lifts FBM further
+const US_LABEL = 6.02; // avg tracked Ground Advantage label for a seed packet
 
 function findListings(): string {
   if (process.env.LISTINGS) return process.env.LISTINGS;
@@ -84,12 +89,17 @@ async function main() {
   const list = [...bySku.values()].sort((a, b) => b.units - a.units);
 
   // Per-SKU cumulative report
-  const out: string[][] = [["SKU", "ASIN", "Title", "Units", "FBA", "FBM", "Revenue", "AvgUnit$", "ListingPrice", "ListingChannel", "ListingStock", "COGS", "EstFBAMargin/u", "Note"]];
+  const out: string[][] = [["SKU", "ASIN", "Title", "Units", "FBA", "FBM", "Revenue", "AvgUnit$", "ListingPrice", "ListingChannel", "ListingStock", "COGS", "FBA_Net/u", "FBM_Net/u", "BestChannel", "Note"]];
   for (const s of list) {
     const l = listing.get(s.sku); const avg = s.rev / s.units; const cost = cogs.get(norm(s.title));
-    const m = l && l.price > 0 ? l.price - l.price * REFERRAL - FBA_FEE - (cost ?? 0) : null;
-    const note = !l ? "sold but not in current listings" : (m != null && m < 1 ? "thin FBA margin" : "");
-    out.push([s.sku, s.asin, s.title, String(s.units), String(s.fba), String(s.fbm), s.rev.toFixed(2), avg.toFixed(2), l ? l.price.toFixed(2) : "", l?.channel ?? "", l?.qty ?? "", cost != null ? cost.toFixed(2) : "", m != null ? m.toFixed(2) : "", note]);
+    // Net to seller per unit at the current listing price. FBA: no buyer-paid shipping
+    // (Prime), minus referral + FBA fee. FBM: buyer pays SHIP_COLLECTED on top, seller
+    // pays US_LABEL, referral applies to item + shipping. Single-item order assumed.
+    const fbaNet = l && l.price > 0 ? l.price * (1 - REFERRAL) - FBA_FEE - (cost ?? 0) : null;
+    const fbmNet = l && l.price > 0 ? (l.price + SHIP_COLLECTED) * (1 - REFERRAL) - US_LABEL - (cost ?? 0) : null;
+    const best = fbaNet != null && fbmNet != null ? (fbmNet >= fbaNet ? "FBM" : "FBA") : "";
+    const note = !l ? "sold but not in current listings" : (fbaNet != null && fbmNet != null && Math.max(fbaNet, fbmNet) < 1 ? "thin margin both channels" : "");
+    out.push([s.sku, s.asin, s.title, String(s.units), String(s.fba), String(s.fbm), s.rev.toFixed(2), avg.toFixed(2), l ? l.price.toFixed(2) : "", l?.channel ?? "", l?.qty ?? "", cost != null ? cost.toFixed(2) : "", fbaNet != null ? fbaNet.toFixed(2) : "", fbmNet != null ? fbmNet.toFixed(2) : "", best, note]);
   }
   writeFileSync(join(DOWNLOADS, "amazon-sales-cumulative.csv"), csv(out));
 
@@ -137,7 +147,8 @@ async function main() {
 
   console.log(`Window ${minD} -> ${maxD} (${Math.round(spanDays)} days, x${annualize.toFixed(2)} to annualize)`);
   console.log(`Shipped (USD): ${totUnits} units, $${totRev.toFixed(2)} | ${list.length} SKUs | FBA ${list.reduce((s, x) => s + x.fba, 0)} / FBM ${list.reduce((s, x) => s + x.fbm, 0)} | cancelled excl ${cancelled}`);
-  if (cadUnits) console.log(`Canada (CAD, separate): ${cadUnits} units, CA$${cadRev.toFixed(2)}`);
+  if (cadUnits) console.log(`Canada (CAD, separate, now paused): ${cadUnits} units, CA$${cadRev.toFixed(2)}`);
+  console.log(`FBM econ: +$${SHIP_COLLECTED} ship collected, -$${US_LABEL} label, referral on item+ship. (FBA fee $${FBA_FEE})`);
   console.log(`Not in current listings: ${list.filter((s) => !listing.get(s.sku)).length}`);
   console.log(`\nFBM reprice candidates: ${rep.length - 1} listings, est annual uplift $${totalUplift.toFixed(0)}`);
   console.log(`Top 12 reprice wins:`);
