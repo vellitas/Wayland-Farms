@@ -148,17 +148,17 @@ export function repriceListing(sku: string, productType: string, price: number, 
   }], opts);
 }
 
-/** CLOSE (deactivate): remove the sellable offer while keeping the listing recoverable. */
+/** CLOSE (deactivate): skip_offer=true tells Amazon not to offer this SKU, which
+ *  inactivates the listing while keeping it fully recoverable. Validated on FBM + FBA. */
 export function closeListing(sku: string, productType: string, opts?: { dryRun?: boolean }) {
-  return patchListingsItem(sku, productType, [{ op: "delete", path: "/attributes/fulfillment_availability" }], opts);
+  return patchListingsItem(sku, productType, [{ op: "replace", path: "/attributes/skip_offer", value: [{ marketplace_id: primaryMarketplace(), value: true }] }], opts);
 }
 
-/** Reactivate a closed FBM listing by restoring its offer quantity. */
-export function reactivateListing(sku: string, productType: string, quantity: number, opts?: { dryRun?: boolean }) {
-  return patchListingsItem(sku, productType, [{
-    op: "add", path: "/attributes/fulfillment_availability",
-    value: [{ fulfillment_channel_code: "DEFAULT", quantity }],
-  }], opts);
+/** Reactivate a closed listing (skip_offer=false). Pass quantity to also restock FBM. */
+export function reactivateListing(sku: string, productType: string, quantity?: number, opts?: { dryRun?: boolean }) {
+  const patches: ListingPatch[] = [{ op: "replace", path: "/attributes/skip_offer", value: [{ marketplace_id: primaryMarketplace(), value: false }] }];
+  if (quantity != null) patches.push({ op: "replace", path: "/attributes/fulfillment_availability", value: [{ fulfillment_channel_code: "DEFAULT", quantity }] });
+  return patchListingsItem(sku, productType, patches, opts);
 }
 
 /** Permanent delete. Destructive: bringing it back needs a full rebuild. Named loudly. */

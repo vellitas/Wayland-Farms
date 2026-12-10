@@ -65,7 +65,9 @@ const sku2path = (sku: string) => `/listings/2021-08-01/items/${process.env.AMAZ
 const getItem = (sku: string) => sp(sku2path(sku), { query: { marketplaceIds: MKT, includedData: "summaries,attributes,offers,fulfillmentAvailability,issues" } });
 const patch = (sku: string, productType: string, patches: unknown[]) => sp(sku2path(sku), { method: "PATCH", query: { marketplaceIds: MKT, mode: COMMIT ? undefined : "VALIDATION_PREVIEW" }, body: { productType, patches } });
 const repricePatches = (price: number) => [{ op: "replace", path: "/attributes/purchasable_offer", value: [{ marketplace_id: MKT, currency: "USD", our_price: [{ schedule: [{ value_with_tax: price }] }] }] }];
-const closePatches = [{ op: "delete", path: "/attributes/fulfillment_availability" }];
+// Close = skip_offer true (Amazon's "do not offer this SKU"): inactivates the listing
+// while keeping it, reversible by setting skip_offer false. Validated VALID on FBM + FBA.
+const closePatches = [{ op: "replace", path: "/attributes/skip_offer", value: [{ marketplace_id: MKT, value: true }] }];
 
 type Action = { sku: string; kind: "reprice" | "close"; price?: number };
 
