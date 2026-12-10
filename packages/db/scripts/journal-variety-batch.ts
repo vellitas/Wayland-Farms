@@ -24,7 +24,8 @@ Format:
 - faqs: 4 to 6 genuine grower questions about this variety with concise accurate answers.
 - readingMinutes: ~200 wpm, minimum 3.`;
 
-const PATTERNS = ["%carolina reaper%red%", "%guajillo%", "%jimmy nardello%", "%peter pepper%red%", "%aji dulce%", "%bhut jolokia%red%", "%chiltepin%", "%fatalii%"];
+const argPatterns = process.argv.filter((a) => a.startsWith("--pattern=")).map((a) => a.slice("--pattern=".length));
+const PATTERNS = argPatterns.length ? argPatterns : ["%carolina reaper%red%", "%guajillo%", "%jimmy nardello%", "%peter pepper%red%", "%aji dulce%", "%bhut jolokia%red%", "%chiltepin%", "%fatalii%"];
 const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70);
 const stripEm = (s: string) => s.replace(/\s*[—–]\s*/g, ", ");
 const stripHtml = (s: string) => (s || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();

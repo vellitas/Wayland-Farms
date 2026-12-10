@@ -31,16 +31,16 @@ Format:
 - readingMinutes: estimate at ~200 words per minute, minimum 3.`;
 
 const TOPICS = [
-  "How to germinate superhot pepper seeds like the Carolina Reaper and ghost pepper",
-  "The Scoville scale explained, from bell peppers to the Carolina Reaper",
-  "Starting chile peppers from seed indoors: a week by week timeline",
-  "How to save and store pepper seeds from your own harvest",
-  "Overwintering pepper plants to get a head start next season",
-  "Why pepper plants drop their flowers, and how to fix it",
-  "Guajillo, ancho, and pasilla: the dried Mexican chiles explained",
-  "How to dry hot peppers and make your own chile powder",
-  "Growing hot peppers in containers and small spaces",
-  "Heirloom, hybrid, and open-pollinated seed: what the labels really mean",
+  "When to start pepper seeds by USDA hardiness zone",
+  "Fixing leggy pepper seedlings and preventing damping off",
+  "A beginner's guide to growing superhot peppers safely",
+  "How to ferment hot sauce at home from your pepper harvest",
+  "Companion planting for peppers in the home garden",
+  "Transplanting and hardening off pepper seedlings",
+  "Sweet peppers vs hot peppers: what is different when you grow them",
+  "Seed viability: how long do pepper and tomato seeds stay good",
+  "Overwatering vs underwatering peppers: how to read the signs",
+  "The best heirloom chiles for hot sauce, salsa, and drying",
 ];
 
 const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70);
