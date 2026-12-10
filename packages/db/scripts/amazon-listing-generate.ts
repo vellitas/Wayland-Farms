@@ -54,15 +54,18 @@ async function main() {
   const byKey = new Map<string, any>(); for (const p of prods) { const k = norm(p.name); if (k && !byKey.has(k)) byKey.set(k, p); }
   const byName = new Map<string, any>(); for (const p of prods) byName.set(p.name, p);
   const AMAZONONLY = process.argv.includes("--amazononly");
-  const rematch: Record<string, string> = AMAZONONLY ? JSON.parse(readFileSync(join(DL, "amazon-rematch.json"), "utf8")) : {};
+  const TITLEONLY = process.argv.includes("--titleonly"); // Amazon-only SKUs with NO catalog match
+  const rematch: Record<string, string> = (AMAZONONLY || TITLEONLY) ? JSON.parse(readFileSync(join(DL, "amazon-rematch.json"), "utf8")) : {};
   const recon = parseCsv(readFileSync(join(DL, "amazon-site-reconcile.csv"), "utf8")).slice(1);
   const closed = new Set(parseCsv(readFileSync(join(DL, "amazon-close-now-skus.csv"), "utf8")).slice(1).map((r) => r[0]).filter(Boolean));
 
-  const candidates = (AMAZONONLY
+  const candidates = (TITLEONLY
+    ? recon.filter((r) => r[0] === "AMAZON_ONLY" && r[1] && !rematch[r[1]!] && !closed.has(r[1]!) && !DONE.has(r[1]!) && pt.has(r[1]!)).map((r) => ({ sku: r[1]!, title: r[2] ?? "", p: null }))
+    : AMAZONONLY
     ? recon.filter((r) => r[0] === "AMAZON_ONLY" && r[1] && rematch[r[1]!] && !closed.has(r[1]!) && !DONE.has(r[1]!) && pt.has(r[1]!)).map((r) => ({ sku: r[1]!, title: r[2] ?? "", p: byName.get(rematch[r[1]!]!) ?? null }))
     : recon.filter((r) => r[0] === "BOTH" && (r[6] ?? "") === "yes" && r[1] && !closed.has(r[1]!) && !DONE.has(r[1]!) && byKey.has(norm(r[2] ?? "")) && pt.has(r[1]!)).map((r) => ({ sku: r[1]!, title: r[2] ?? "", p: byKey.get(norm(r[2] ?? "")) })));
   const batch = candidates.slice(OFFSET, OFFSET + LIMIT);
-  console.log(`${AMAZONONLY ? "Amazon-only (recovered)" : "DB-matched"} candidates: ${candidates.length}. Generating ${batch.length} (offset ${OFFSET}).`);
+  console.log(`${TITLEONLY ? "Site-less (title-only)" : AMAZONONLY ? "Amazon-only (recovered)" : "DB-matched"} candidates: ${candidates.length}. Generating ${batch.length} (offset ${OFFSET}).`);
 
   const out: any[] = [];
   for (const c of batch) {
