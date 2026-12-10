@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getPostBySlug, JOURNAL } from "@/lib/journal";
+import { SITE_URL, SITE_NAME } from "@/lib/site";
 import { BotanicalRule } from "@/components/botanical";
 
 export const revalidate = 300;
@@ -38,17 +39,36 @@ export default async function JournalPost({
   const post = await getPostBySlug(slug);
   if (!post) notFound();
 
-  // Structured data, Article + FAQPage so answer engines can cite the post.
+  // Structured data: Article + Breadcrumb + FAQPage, enriched so answer engines and
+  // search can parse and cite the post confidently.
+  const url = `${SITE_URL}/journal/${post.slug}`;
+  const wordCount = post.bodyHtml.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length;
+  const org = { "@type": "Organization", name: SITE_NAME, url: SITE_URL };
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
       {
         "@type": "Article",
+        "@id": `${url}#article`,
         headline: post.title,
         description: post.dek,
         datePublished: post.date,
-        author: { "@type": "Organization", name: "Wayland Farms" },
-        publisher: { "@type": "Organization", name: "Wayland Farms" },
+        dateModified: post.date,
+        inLanguage: "en-US",
+        articleSection: post.category,
+        wordCount,
+        mainEntityOfPage: { "@type": "WebPage", "@id": url },
+        author: org,
+        publisher: org,
+        keywords: [post.category, "growing guide", "seed starting"].join(", "),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+          { "@type": "ListItem", position: 2, name: "Journal", item: `${SITE_URL}/journal` },
+          { "@type": "ListItem", position: 3, name: post.title, item: url },
+        ],
       },
       {
         "@type": "FAQPage",
