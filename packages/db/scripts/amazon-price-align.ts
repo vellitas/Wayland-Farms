@@ -15,6 +15,8 @@ const HOME = process.env.HOME!, DL = join(HOME, "Downloads"), ROOT = join(HOME, 
 for (const p of [join(ROOT, "apps/storefront/.env.local"), join(ROOT, "apps/storefront/.env"), join(ROOT, "packages/db/.env")]) config({ path: p, override: false });
 const COMMIT = process.argv.includes("--commit");
 const MIN = Number((process.argv.find((a) => a.startsWith("--min=")) ?? "--min=1").split("=")[1]) || 1;
+// Per-SKU target overrides (e.g. keep an item under the $10 Low-Price FBA threshold).
+const OVERRIDES: Record<string, number> = { "HM.2432-A": 9.99 };
 const ENDPOINT = process.env.AMAZON_SP_ENDPOINT || "https://sellingpartnerapi-na.amazon.com";
 const MKT = (process.env.AMAZON_MARKETPLACE_IDS || "ATVPDKIKX0DER").split(",")[0]!;
 
@@ -54,7 +56,7 @@ async function main() {
     if ((r[6] ?? "") !== "yes") continue; // site-enabled only
     const amz = parseFloat(r[3] || "0"), site = parseFloat(r[7] || "0"); const delta = parseFloat(r[8] || "0");
     if (!(site > 0) || !(delta <= -MIN)) continue; // Amazon below site by >= MIN
-    work.push({ sku, title: r[2] ?? "", amz, site, type: pt.get(sku) });
+    work.push({ sku, title: r[2] ?? "", amz, site: OVERRIDES[sku] ?? site, type: pt.get(sku) });
   }
   work.sort((a, b) => (b.site - b.amz) - (a.site - a.amz));
 
