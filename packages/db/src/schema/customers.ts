@@ -23,6 +23,10 @@ export const customers = pgTable("customers", {
   lastName: text("last_name"),
   phone: text("phone"),
   acceptsMarketing: boolean("accepts_marketing").notNull().default(false),
+  // Where a marketing opt-in came from (e.g. "amazon-insert") and the one-time welcome
+  // discount code issued to that email, so we never issue a second.
+  marketingSource: text("marketing_source"),
+  welcomeCode: text("welcome_code"),
   // Saved addresses; the default appears first.
   addresses: jsonb("addresses").$type<Address[]>().notNull().default([]),
   // Hardiness zone drives planting-calendar + zone personalization (UX differentiator).

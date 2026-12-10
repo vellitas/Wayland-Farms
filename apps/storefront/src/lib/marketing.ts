@@ -18,6 +18,27 @@ export function unsubUrl(email: string): string {
   const e = email.trim().toLowerCase();
   return `${SITE_URL}/unsubscribe?e=${encodeURIComponent(e)}&t=${unsubToken(e)}`;
 }
+
+/** Welcome email delivering the one-time 15%-off code from the /grow opt-in. */
+export async function sendWelcomeDiscount(email: string, code: string): Promise<boolean> {
+  const body = `
+    <div style="text-align:center;margin:8px 0 24px;">
+      <div style="display:inline-block;border:2px dashed #33563b;border-radius:12px;padding:16px 28px;background:#faf8f2;">
+        <div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#6d6c60;">Your code · 15% off</div>
+        <div style="font-family:Georgia,serif;font-size:30px;font-weight:700;color:#1e2e24;letter-spacing:2px;margin-top:4px;">${code}</div>
+      </div>
+    </div>
+    <p style="font-size:15px;line-height:1.6;color:#3a4a40;margin:0 0 20px;">Use it at checkout on your first order. Good for 90 days on a single order, for untreated, non-GMO seed grown and shipped in the USA.</p>
+    <div style="text-align:center;margin:8px 0;">
+      <a href="${SITE_URL}/shop" style="display:inline-block;background:#1e2e24;color:#faf8f2;text-decoration:none;font-size:15px;font-weight:600;padding:12px 28px;border-radius:999px;">Shop the seed catalog</a>
+    </div>`;
+  return sendMarketingEmail(
+    email,
+    "Welcome to Wayland Chiles, here is 15% off",
+    campaignHtml("Welcome, grower", "Thanks for joining the Wayland Chiles list. Here is 15% off your first order on our site.", body, unsubUrl(email)),
+    unsubUrl(email),
+  );
+}
 export function verifyUnsub(email: string, token: string): boolean {
   return !!token && token === unsubToken(email);
 }

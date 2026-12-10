@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { db, eq, sql, schema } from "@wayland/db";
 import { formatPrice } from "@/lib/format";
 import { orderDisplay } from "@/lib/order-number";
+import QRCode from "qrcode";
 import { BUSINESS_BRAND, BUSINESS_ADDRESS_LINES, BUSINESS_PHONE, SUPPORT_EMAIL, SITE_URL } from "@/lib/site";
 import { PrintButton } from "./print-button";
 
@@ -28,6 +29,11 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
   const when = order.createdAt.toLocaleString("en-US", {
     timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit",
   });
+
+  // Insert: QR to the opt-in landing (tagged by channel), driving buyers to claim 15%
+  // off on our site, the compliant way to turn an Amazon sale into an owned-list subscriber.
+  const growUrl = `${SITE_URL}/grow?src=${order.channel ?? "web"}`;
+  const growQr = await QRCode.toDataURL(growUrl, { margin: 1, width: 320, errorCorrectionLevel: "M" });
 
   return (
     <div className="mx-auto max-w-[760px]">
@@ -131,6 +137,19 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
         </table>
 
         <p className="mt-10 break-inside-avoid text-center text-sm text-stone">Thank you for your order!</p>
+      </div>
+
+      {/* Insert card: prints on its own sheet to drop in the box. */}
+      <div className="mt-8 break-inside-avoid rounded-lg border border-sand bg-white p-10 text-center text-ink print:mt-0 print:break-before-page print:border-0 print:p-0">
+        <p className="font-display text-2xl font-semibold text-forest">Thanks for growing with {BUSINESS_BRAND}</p>
+        <p className="mx-auto mt-2 max-w-sm text-sm text-stone">
+          Untreated, non-GMO seed grown and shipped in the USA. Get <strong>15% off your first order</strong> on our site.
+        </p>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={growQr} alt="Scan for 15% off" width={160} height={160} className="mx-auto mt-5" />
+        <p className="mt-3 text-sm font-medium text-forest">Scan to claim your code</p>
+        <p className="mt-1 text-sm text-stone">or visit waylandfarms.com/grow</p>
+        <p className="mx-auto mt-5 max-w-sm text-xs text-stone">Rare and heirloom chiles, tomatoes, and more. Save seeds, grow them out, and come back for the varieties you can't find anywhere else.</p>
       </div>
     </div>
   );
