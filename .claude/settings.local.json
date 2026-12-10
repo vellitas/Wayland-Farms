@@ -21,7 +21,9 @@
       "WebFetch(domain:support.easypost.com)",
       "WebFetch(domain:checkthat.ai)",
       "WebFetch(domain:feedvisor.com)",
-      "WebFetch(domain:www.ecomengine.com)"
+      "WebFetch(domain:www.ecomengine.com)",
+      "WebFetch(domain:developer-docs.amazon.com)",
+      "WebFetch(domain:developer-docs.amazon)"
     ]
   }
 }
