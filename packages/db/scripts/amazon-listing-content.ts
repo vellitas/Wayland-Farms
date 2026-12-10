@@ -36,6 +36,10 @@ async function main() {
   const review: string[][] = [["SKU", "Result", "NameLen", "HighlightsLen", "Bullets", "KwLen", "Detail"]];
   let ok = 0, bad = 0;
   for (const it of items) {
+    if (it.item_name.length > 75 || it.highlights.length > 125 || it.bullets.length !== 5) {
+      bad++; review.push([it.sku, "ISSUE limits", String(it.item_name.length), String(it.highlights.length), String(it.bullets.length), "", "name>75 / hi>125 / bullets!=5"]);
+      console.log(`  ${it.sku.padEnd(18)} ISSUE limits name=${it.item_name.length} hi=${it.highlights.length} bullets=${it.bullets.length}`); continue;
+    }
     const patches: unknown[] = [
       { op: "replace", path: "/attributes/item_name", value: loc(it.item_name) },
       { op: "replace", path: "/attributes/title_differentiation", value: loc(it.highlights) },
