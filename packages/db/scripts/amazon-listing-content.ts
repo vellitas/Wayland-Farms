@@ -11,6 +11,7 @@ const DL = join(process.env.HOME!, "Downloads"), ROOT = join(process.env.HOME!, 
 for (const p of [join(ROOT, "apps/storefront/.env.local"), join(ROOT, "apps/storefront/.env"), join(ROOT, "packages/db/.env")]) config({ path: p, override: false });
 const COMMIT = process.argv.includes("--commit");
 const ONLY = (process.argv.find((a) => a.startsWith("--only="))?.split("=")[1] ?? "").split(",").filter(Boolean);
+const FILE = process.argv.find((a) => a.startsWith("--file="))?.split("=")[1] ?? "listing-content.json";
 const ENDPOINT = process.env.AMAZON_SP_ENDPOINT || "https://sellingpartnerapi-na.amazon.com";
 const MKT = (process.env.AMAZON_MARKETPLACE_IDS || "ATVPDKIKX0DER").split(",")[0]!;
 const TAG = "en_US";
@@ -30,7 +31,7 @@ type Item = { sku: string; productType: string; item_name: string; highlights: s
 
 async function main() {
   console.log(`=== listing-content === ${COMMIT ? "COMMIT (live)" : "DRY-RUN (validation only)"}\n`);
-  const all: Item[] = JSON.parse(readFileSync(join(DL, "listing-content.json"), "utf8"));
+  const all: Item[] = JSON.parse(readFileSync(join(DL, FILE), "utf8"));
   const items = ONLY.length ? all.filter((i) => ONLY.includes(i.sku)) : all;
   const review: string[][] = [["SKU", "Result", "NameLen", "HighlightsLen", "Bullets", "KwLen", "Detail"]];
   let ok = 0, bad = 0;
