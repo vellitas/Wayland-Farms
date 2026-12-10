@@ -10,6 +10,7 @@ import {
   deleteJournalPost,
   type JournalInput,
 } from "../actions";
+import { RichTextEditor } from "./rich-text-editor";
 
 export type AdminPost = {
   id: string;
@@ -192,7 +193,7 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
             </div>
             <div>
               <label className={lbl}>Body (HTML)</label>
-              <textarea value={editor.bodyHtml} onChange={(e) => set("bodyHtml", e.target.value)} rows={16} className={`${input} font-mono text-xs`} />
+              <RichTextEditor value={editor.bodyHtml} onChange={(v) => set("bodyHtml", v)} />
             </div>
 
             <div>
