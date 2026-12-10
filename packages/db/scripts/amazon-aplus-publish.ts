@@ -91,7 +91,7 @@ async function asinFor(sku: string): Promise<string | null> {
 async function main() {
   console.log(`=== A+ publish === ${ALL ? "ALL 5" : "PILOT (Carolina Reaper only)"}\n`);
   // 1) Probe A+ access
-  const probe = await sp("GET", "/aplus/2020-11-01/contentDocuments", { query: { marketplaceIds: MKT } });
+  const probe = await sp("GET", "/aplus/2020-11-01/contentDocuments", { query: { marketplaceId: MKT } });
   if (probe.status === 403) { console.log(`A+ Content role NOT authorized (403). Add the "A+ Content Manager" role to the app and re-authorize, then re-run.`); return; }
   console.log(`A+ access probe: ${probe.status} (ok)`);
 
@@ -100,18 +100,18 @@ async function main() {
   const ids: Record<string, string> = {};
   for (const [slot, file] of Object.entries(IMG)) { ids[slot] = await uploadImage(file); console.log(`  ${slot}: ${ids[slot]}`); await new Promise((r) => setTimeout(r, 300)); }
 
-  const list = ALL ? VARIETIES : VARIETIES.slice(0, 1);
+  const list = ALL ? VARIETIES.slice(1) : VARIETIES.slice(0, 1); // --all = the 4 after the piloted Carolina Reaper
   for (const v of list) {
     const asin = await asinFor(v.sku);
     if (!asin) { console.log(`\n${v.name}: no ASIN for ${v.sku}, skipping`); continue; }
     console.log(`\n${v.name} (${asin})`);
-    const doc = { contentDocument: { name: `WC ${v.name} A+`, contentType: "EBC", locale: "en_US", contentModuleList: buildModules(ids, v.about) } };
-    const created = await sp("POST", "/aplus/2020-11-01/contentDocuments", { query: { marketplaceIds: MKT }, body: doc });
+    const doc = { contentDocument: { name: `WC ${v.name} A+`, contentType: "EBC", locale: "en-US", contentModuleList: buildModules(ids, v.about) } };
+    const created = await sp("POST", "/aplus/2020-11-01/contentDocuments", { query: { marketplaceId: MKT }, body: doc });
     if (!created.ok) { console.log(`  create FAILED ${created.status}: ${JSON.stringify(created.body).slice(0, 500)}`); continue; }
     const key = created.body?.contentReferenceKey; console.log(`  created ${key}`);
-    const rel = await sp("POST", `/aplus/2020-11-01/contentDocuments/${key}/asins`, { query: { marketplaceIds: MKT }, body: { asinSet: [asin] } });
+    const rel = await sp("POST", `/aplus/2020-11-01/contentDocuments/${key}/asins`, { query: { marketplaceId: MKT }, body: { asinSet: [asin] } });
     console.log(`  asin relate: ${rel.status}${rel.ok ? "" : " " + JSON.stringify(rel.body).slice(0, 300)}`);
-    const sub = await sp("POST", `/aplus/2020-11-01/contentDocuments/${key}/approvalSubmissions`, { query: { marketplaceIds: MKT } });
+    const sub = await sp("POST", `/aplus/2020-11-01/contentDocuments/${key}/approvalSubmissions`, { query: { marketplaceId: MKT } });
     console.log(`  submit for approval: ${sub.status}${sub.ok ? " (submitted to Amazon moderation)" : " " + JSON.stringify(sub.body).slice(0, 300)}`);
   }
   console.log(`\nDone. ${ALL ? "" : "If the pilot looks right in A+ Content Manager, re-run with --all for the other 4."}`);
