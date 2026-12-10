@@ -52,23 +52,28 @@ async function main() {
   const pt = productTypeMap();
   const prods = (await db.execute(sql`select name, latin_name, days_to_maturity, sun, hardiness_zones, short_description, description from products`)) as any[];
   const byKey = new Map<string, any>(); for (const p of prods) { const k = norm(p.name); if (k && !byKey.has(k)) byKey.set(k, p); }
+  const byName = new Map<string, any>(); for (const p of prods) byName.set(p.name, p);
+  const AMAZONONLY = process.argv.includes("--amazononly");
+  const rematch: Record<string, string> = AMAZONONLY ? JSON.parse(readFileSync(join(DL, "amazon-rematch.json"), "utf8")) : {};
   const recon = parseCsv(readFileSync(join(DL, "amazon-site-reconcile.csv"), "utf8")).slice(1);
   const closed = new Set(parseCsv(readFileSync(join(DL, "amazon-close-now-skus.csv"), "utf8")).slice(1).map((r) => r[0]).filter(Boolean));
 
-  const cands = recon.filter((r) => r[0] === "BOTH" && (r[6] ?? "") === "yes" && r[1] && !closed.has(r[1]!) && !DONE.has(r[1]!) && byKey.has(norm(r[2] ?? "")) && pt.has(r[1]!));
-  const batch = cands.slice(OFFSET, OFFSET + LIMIT);
-  console.log(`DB-matched, active, not-done candidates: ${cands.length}. Generating ${batch.length} (offset ${OFFSET}).`);
+  const candidates = (AMAZONONLY
+    ? recon.filter((r) => r[0] === "AMAZON_ONLY" && r[1] && rematch[r[1]!] && !closed.has(r[1]!) && !DONE.has(r[1]!) && pt.has(r[1]!)).map((r) => ({ sku: r[1]!, title: r[2] ?? "", p: byName.get(rematch[r[1]!]!) ?? null }))
+    : recon.filter((r) => r[0] === "BOTH" && (r[6] ?? "") === "yes" && r[1] && !closed.has(r[1]!) && !DONE.has(r[1]!) && byKey.has(norm(r[2] ?? "")) && pt.has(r[1]!)).map((r) => ({ sku: r[1]!, title: r[2] ?? "", p: byKey.get(norm(r[2] ?? "")) })));
+  const batch = candidates.slice(OFFSET, OFFSET + LIMIT);
+  console.log(`${AMAZONONLY ? "Amazon-only (recovered)" : "DB-matched"} candidates: ${candidates.length}. Generating ${batch.length} (offset ${OFFSET}).`);
 
   const out: any[] = [];
-  for (const r of batch) {
-    const sku = r[1]!, title = r[2]!, p = byKey.get(norm(title));
+  for (const c of batch) {
+    const { sku, title, p } = c as { sku: string; title: string; p: any };
     const countM = title.match(/(\d+)\s*(seeds|seed|ct|pcs)\b/i); const count = countM ? Number(countM[1]) : null;
-    const sun = p.sun === "full_sun" ? "Full Sun" : p.sun === "partial_sun" ? "Partial Sun" : p.sun ? String(p.sun).replace(/_/g, " ") : "";
-    const input = `Variety: ${p.name}\nLatin name: ${p.latin_name ?? "unknown"}\nDays to maturity: ${p.days_to_maturity ?? "unknown"}\nSun: ${sun || "full sun"}\nHardiness zones: ${p.hardiness_zones ?? "unknown"}\nSeed count in this pack: ${count ?? "unknown (omit a count)"}\nSummary: ${p.short_description ?? ""}\nExisting description: ${stripHtml(p.description).slice(0, 700)}\nCurrent Amazon title: ${title}`;
+    const sun = p ? (p.sun === "full_sun" ? "Full Sun" : p.sun === "partial_sun" ? "Partial Sun" : p.sun ? String(p.sun).replace(/_/g, " ") : "") : "";
+    const input = `Variety: ${p?.name ?? title}\nLatin name: ${p?.latin_name ?? "unknown"}\nDays to maturity: ${p?.days_to_maturity ?? "unknown"}\nSun: ${sun || "unknown"}\nHardiness zones: ${p?.hardiness_zones ?? "unknown"}\nSeed count in this pack: ${count ?? "unknown (omit a count)"}\nSummary: ${p?.short_description ?? ""}\nExisting description: ${p ? stripHtml(p.description).slice(0, 700) : ""}\nCurrent Amazon title: ${title}`;
     try {
       const g = await generate(input);
       g.bullets[0] = BULLET1; // enforce the exact provenance bullet
-      out.push({ sku, productType: pt.get(sku), ...g, sun, zone: p.hardiness_zones && /^[0-9]/.test(p.hardiness_zones) ? p.hardiness_zones : "" });
+      out.push({ sku, productType: pt.get(sku), ...g, sun, zone: p && p.hardiness_zones && /^[0-9]/.test(p.hardiness_zones) ? p.hardiness_zones : "" });
       console.log(`  ok ${sku.padEnd(18)} name=${g.item_name.length} hi=${g.highlights.length} ${g.item_name.slice(0, 48)}`);
     } catch (e) { console.log(`  FAIL ${sku}: ${(e as Error).message}`); }
     await new Promise((x) => setTimeout(x, 400));
