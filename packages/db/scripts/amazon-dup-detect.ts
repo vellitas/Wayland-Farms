@@ -29,21 +29,24 @@ for (const line of al.slice(1)) {
 let md = "# Amazon duplicate-listing cleanup (proposal)\n\nSame product listed more than once in the same fulfillment channel. Keeper = most units sold, then most stock. A legit FBA + FBM pair is kept (not a duplicate). Review before closing.\n\n";
 const closeRows: string[][] = [["SKU", "Channel", "Units", "Stock", "Variety", "KeeperSKU"]];
 let dupGroups = 0, toClose = 0;
+// True duplicates share the same size signature, so 4/8/16 oz variants are NOT merged.
+const sizeSig = (t: string) => (t.toLowerCase().match(/\d+\s*(oz|ounces?|lbs?|pounds?|grams?|kg|seeds?|ct|pcs|count|pack)/g) || []).map((s) => s.replace(/\s+/g, "")).sort().join(",");
 for (const [, arr] of [...groups.entries()].sort((a, b) => b[1].length - a[1].length)) {
-  const byChan: Record<string, L[]> = { FBA: [], FBM: [] };
-  for (const l of arr) byChan[l.channel]!.push(l);
-  const dupChannels = Object.entries(byChan).filter(([, v]) => v.length > 1);
-  if (!dupChannels.length) continue;
+  const dupSets: { chan: string; list: L[] }[] = [];
+  for (const chan of ["FBA", "FBM"] as const) {
+    const bySize = new Map<string, L[]>();
+    for (const l of arr.filter((x) => x.channel === chan)) { const k = sizeSig(l.title); const a = bySize.get(k) ?? []; a.push(l); bySize.set(k, a); }
+    for (const [, v] of bySize) if (v.length > 1) dupSets.push({ chan, list: v });
+  }
+  if (!dupSets.length) continue;
   dupGroups++;
   md += `### ${arr[0]!.title}\n`;
-  for (const [chan, v] of dupChannels) {
-    v.sort((a, b) => b.units - a.units || b.qty - a.qty);
-    const keeper = v[0]!;
-    md += `- ${chan}: **keep \`${keeper.sku}\`** (${keeper.units}u sold, ${keeper.qty} stock)` + "\n";
-    for (const l of v.slice(1)) { md += `  - close \`${l.sku}\` (${l.units}u sold, ${l.qty} stock)\n`; closeRows.push([l.sku, chan, String(l.units), String(l.qty), arr[0]!.title, keeper.sku]); toClose++; }
+  for (const { chan, list } of dupSets) {
+    list.sort((a, b) => b.units - a.units || b.qty - a.qty);
+    const keeper = list[0]!;
+    md += `- ${chan}: **keep \`${keeper.sku}\`** (${keeper.units}u sold, ${keeper.qty} stock)\n`;
+    for (const l of list.slice(1)) { md += `  - close \`${l.sku}\` (${l.units}u sold, ${l.qty} stock)\n`; closeRows.push([l.sku, chan, String(l.units), String(l.qty), arr[0]!.title, keeper.sku]); toClose++; }
   }
-  // the single-listing channel (if any) is fine, note it for context
-  for (const [chan, v] of Object.entries(byChan)) if (v.length === 1) md += `- ${chan}: \`${v[0]!.sku}\` (only one, keep)\n`;
   md += "\n";
 }
 writeFileSync(join(DL, "amazon-duplicates.md"), md);
