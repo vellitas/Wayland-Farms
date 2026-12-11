@@ -351,10 +351,10 @@ function PostRow({
           </span>
         )}
         {scheduled && (
-          <button onClick={() => onSchedule(null)} disabled={working} className="text-ink hover:text-moss disabled:opacity-50">Unschedule</button>
+          <button onClick={() => onSchedule(null)} disabled={working} className="text-ink hover:underline disabled:opacity-50">Unschedule</button>
         )}
         <a href={`/journal/${p.slug}`} target="_blank" rel="noreferrer" className="text-moss hover:underline">View ↗</a>
-        <button onClick={onEdit} disabled={working} className="text-ink hover:text-moss disabled:opacity-50">Edit</button>
+        <button onClick={onEdit} disabled={working} className="text-ink hover:underline disabled:opacity-50">Edit</button>
         <button onClick={onPublishToggle} disabled={working} className="font-medium text-moss-600 hover:underline disabled:opacity-50">
           {busy ? "…" : published ? "Unpublish" : "Publish now"}
         </button>
