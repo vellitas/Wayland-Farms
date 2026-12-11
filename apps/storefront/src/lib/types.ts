@@ -19,6 +19,7 @@ export type Product = {
   inStock: boolean;
   // Parsed facets (best-effort from description until the Phase 3 enrichment pass).
   daysToMaturity: number | null;
+  seedCount: number | null; // seeds in the packet (for per-seed value)
   organic: boolean;
   heat: HeatInfo | null;
   seoTitle: string | null;

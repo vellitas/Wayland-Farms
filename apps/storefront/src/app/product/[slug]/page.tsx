@@ -76,8 +76,18 @@ export default async function ProductPage({
     { label: "SKU", value: product.sku },
   ].filter(Boolean) as { label: string; value: string }[];
 
-  const jsonLd = {
-    "@context": "https://schema.org",
+  // Per-seed value growers want to see.
+  const perSeed = product.seedCount && product.seedCount > 0 ? product.priceCents / product.seedCount / 100 : null;
+
+  // Data-backed FAQs (also power FAQPage schema). Only truthful brand constants and
+  // facts we actually hold, no open-pollinated/save-seed claim since some varieties are F1.
+  const faqs: { q: string; a: string }[] = [];
+  if (product.seedCount) faqs.push({ q: `How many seeds are in a packet of ${product.name}?`, a: `Each packet contains about ${product.seedCount} seeds in a resealable packet with planting guidance.` });
+  faqs.push({ q: "Are these seeds untreated and non-GMO?", a: "Yes. Every variety we sell is untreated and non-GMO, grown and shipped in the USA by our family farm in Florida." });
+  if (product.daysToMaturity) faqs.push({ q: `How long until ${product.name} is ready to harvest?`, a: `Expect roughly ${product.daysToMaturity} days to maturity from transplant, depending on your climate and growing conditions.` });
+  if (guide?.startIndoors) faqs.push({ q: `When should I start ${product.name} seeds?`, a: `${guide.startIndoors}. Always check your local last-frost date and USDA zone.` });
+
+  const productLd = {
     "@type": "Product",
     name: product.name,
     description: excerpt(product.description) || product.name,
@@ -94,6 +104,16 @@ export default async function ProductPage({
         ? "https://schema.org/InStock"
         : "https://schema.org/OutOfStock",
     },
+  };
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      productLd,
+      {
+        "@type": "FAQPage",
+        mainEntity: faqs.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+      },
+    ],
   };
 
   return (
@@ -146,9 +166,21 @@ export default async function ProductPage({
               <span className="rounded-full bg-moss/10 px-2.5 py-1 text-xs font-medium text-moss-600">Organic</span>
             )}
           </div>
+          {perSeed != null && (
+            <p className="mt-1 text-sm text-stone">
+              <span className="font-medium text-ink">${perSeed.toFixed(2)} per seed</span> · about {product.seedCount} seeds per packet
+            </p>
+          )}
           <p className="mt-1 text-sm text-stone">
             {product.inStock ? "In stock · ships in season" : "Currently sold out"}
           </p>
+
+          {/* Trust signals (brand constants) */}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {["Grown in the USA", "Untreated", "Non-GMO"].map((t) => (
+              <span key={t} className="rounded-full border border-moss/30 bg-moss/5 px-2.5 py-1 text-xs font-medium text-moss-600">{t}</span>
+            ))}
+          </div>
 
           <div className="mt-6 max-w-xs">
             <AddToCart
@@ -241,6 +273,21 @@ export default async function ProductPage({
           <p className="mt-6 text-sm text-stone">
             General guidance for {guide.crop.toLowerCase()}. Always check your local last-frost date and USDA zone.
           </p>
+        </section>
+      )}
+
+      {faqs.length > 0 && (
+        <section className="mt-16">
+          <p className="eyebrow">Questions</p>
+          <h2 className="mt-2 font-display text-3xl font-semibold">Frequently asked</h2>
+          <dl className="mt-6 max-w-3xl divide-y divide-sand border-t border-sand">
+            {faqs.map((f) => (
+              <div key={f.q} className="py-4">
+                <dt className="font-medium text-ink">{f.q}</dt>
+                <dd className="mt-1.5 text-ink/85">{f.a}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
       )}
 

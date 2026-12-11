@@ -16,7 +16,7 @@ const { products, categories, productCategories } = schema;
 
 type ProductRow = typeof products.$inferSelect & {
   images?: { url: string; position: number }[];
-  variants?: { stock: number; priceCents: number }[];
+  variants?: { stock: number; priceCents: number; seedCount?: number | null }[];
   categories?: { categoryId: string }[];
 };
 
@@ -36,6 +36,7 @@ function toProduct(p: ProductRow): Product {
     enabled: p.enabled,
     inStock,
     daysToMaturity: p.daysToMaturity ?? null,
+    seedCount: p.variants?.[0]?.seedCount ?? null,
     organic: p.organic,
     heat: toHeat(p.attributes),
     seoTitle: p.seoTitle ?? null,
@@ -51,7 +52,7 @@ function toHeat(attrs: ProductRow["attributes"]): HeatInfo | null {
 
 const withRelations = {
   images: { columns: { url: true, position: true } },
-  variants: { columns: { stock: true, priceCents: true } },
+  variants: { columns: { stock: true, priceCents: true, seedCount: true } },
   categories: { columns: { categoryId: true } },
 } as const;
 
