@@ -73,6 +73,9 @@ export default async function AccountPage() {
                       {o.createdAt.toLocaleDateString("en-US", { dateStyle: "medium" })} · {formatPrice(o.totalCents)}
                       {o.fulfillmentStatus ? ` · ${o.fulfillmentStatus.replace(/_/g, " ")}` : ""}
                     </p>
+                    {o.trackingNumber && (
+                      <p className="mt-0.5 text-xs text-stone">Tracking: <span className="font-medium text-ink">{o.trackingNumber}</span>{o.shippingMethod ? ` · ${o.shippingMethod}` : ""}</p>
+                    )}
                   </div>
                   <ReorderButton items={reorder} />
                 </div>

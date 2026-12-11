@@ -28,6 +28,9 @@ export function AccountLogin() {
         <div className="mt-6 rounded-card border border-moss/30 bg-moss/5 p-5 text-sm text-ink">
           <p className="font-medium">Check your email</p>
           <p className="mt-1 text-stone">We sent a sign-in link to <strong>{email}</strong>. Open it on this device to continue.</p>
+          <button type="button" onClick={() => { setSent(false); setErr(""); }} className="mt-3 text-sm font-medium text-moss hover:underline">
+            Use a different email
+          </button>
         </div>
       ) : (
         <form onSubmit={submit} className="mt-6 space-y-3">
