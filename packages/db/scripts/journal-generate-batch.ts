@@ -31,16 +31,16 @@ Format:
 - readingMinutes: estimate at ~200 words per minute, minimum 3.`;
 
 const TOPICS = [
-  "When to start pepper seeds by USDA hardiness zone",
-  "Fixing leggy pepper seedlings and preventing damping off",
-  "A beginner's guide to growing superhot peppers safely",
-  "How to ferment hot sauce at home from your pepper harvest",
-  "Companion planting for peppers in the home garden",
-  "Transplanting and hardening off pepper seedlings",
-  "Sweet peppers vs hot peppers: what is different when you grow them",
-  "Seed viability: how long do pepper and tomato seeds stay good",
-  "Overwatering vs underwatering peppers: how to read the signs",
-  "The best heirloom chiles for hot sauce, salsa, and drying",
+  "How to make a homemade seed-starting mix",
+  "Grow lights vs a sunny window for starting seeds indoors",
+  "Soil blocking for pepper and tomato seedlings",
+  "How to hand-pollinate peppers and tomatoes",
+  "Managing aphids and common pests on pepper plants naturally",
+  "Choosing the right pot size for growing peppers",
+  "How to read a seed packet",
+  "Succession planting for a longer harvest",
+  "Which seeds need cold stratification, and how to do it",
+  "Planning a salsa garden from seed",
 ];
 
 const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70);
