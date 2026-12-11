@@ -47,6 +47,13 @@ export default function CartPage() {
         >
           Browse all seeds
         </Link>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm">
+          <Link href="/shop/chile" className="text-moss hover:underline">Rare chiles</Link>
+          <span className="h-4 w-px bg-sand" />
+          <Link href="/collections/year-of-the-hot-pepper" className="text-moss hover:underline">Year of the Hot Pepper</Link>
+          <span className="h-4 w-px bg-sand" />
+          <Link href="/journal" className="text-moss hover:underline">Growing guides</Link>
+        </div>
       </div>
     );
   }
