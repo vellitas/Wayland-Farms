@@ -115,9 +115,9 @@ export default function CartPage() {
             <span className="font-semibold text-ink">{formatPrice(subtotalCents)}</span>
           </div>
 
-          {/* Shipping estimate */}
+          {/* Shipping estimate (optional, not a gate; Stripe prices the real address) */}
           <div className="mt-5 border-t border-sand pt-4">
-            <label className="text-xs font-medium uppercase tracking-wide text-stone">Ship to ZIP</label>
+            <label className="text-xs font-medium uppercase tracking-wide text-stone">Estimate shipping (optional)</label>
             <input
               inputMode="numeric"
               value={shipToZip}
@@ -143,24 +143,22 @@ export default function CartPage() {
             )}
           </div>
 
-          {zipValid ? (
-            <Link
-              href="/checkout"
-              className="mt-5 block rounded-full bg-moss px-6 py-3.5 text-center font-medium text-cream transition hover:bg-moss-600"
-            >
-              Checkout
-            </Link>
-          ) : (
-            <button
-              disabled
-              className="mt-5 block w-full cursor-not-allowed rounded-full bg-sand px-6 py-3.5 text-center font-medium text-stone"
-            >
-              Enter ZIP to continue
-            </button>
-          )}
+          <Link
+            href="/checkout"
+            className="mt-5 block rounded-full bg-moss px-6 py-3.5 text-center font-medium text-cream transition hover:bg-moss-600"
+          >
+            Checkout
+          </Link>
+          <p className="mt-2 text-center text-xs text-stone">Have a discount code? Add it at checkout.</p>
           <Link href="/shop" className="mt-3 block text-center text-sm text-moss hover:underline">
             Continue shopping
           </Link>
+
+          <ul className="mt-5 space-y-1.5 border-t border-sand pt-4 text-xs text-stone">
+            {["Secure checkout, powered by Stripe", "Shipped fresh from our family farm in Florida", "Untreated, non-GMO seed"].map((t) => (
+              <li key={t} className="flex items-center gap-1.5"><span className="text-sage" aria-hidden>✓</span> {t}</li>
+            ))}
+          </ul>
         </aside>
       </div>
     </div>
