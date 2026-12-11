@@ -14,6 +14,7 @@ const HEAT_META: Record<string, { label: string; flames: string }> = {
 };
 
 export function ProductCard({ product }: { product: Product }) {
+  const perSeed = product.seedCount && product.seedCount > 0 ? product.priceCents / product.seedCount / 100 : null;
   return (
     <Link
       href={`/product/${product.slug}`}
@@ -64,8 +65,11 @@ export function ProductCard({ product }: { product: Product }) {
           {product.name}
         </h3>
 
-        <div className="mt-auto flex items-center justify-between pt-3">
-          <p className="text-sm font-semibold text-ink">{formatPrice(product.priceCents)}</p>
+        <div className="mt-auto flex items-end justify-between pt-3">
+          <div>
+            <p className="text-sm font-semibold text-ink">{formatPrice(product.priceCents)}</p>
+            {perSeed != null && <p className="text-[11px] leading-tight text-stone">${perSeed.toFixed(2)} / seed</p>}
+          </div>
           <CompareToggle item={{ productId: product.id, slug: product.slug, name: product.name, imageUrl: product.imageUrl, priceCents: product.priceCents, daysToMaturity: product.daysToMaturity, organic: product.organic, heat: product.heat }} />
         </div>
       </div>

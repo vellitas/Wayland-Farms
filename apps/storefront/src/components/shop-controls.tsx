@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { MaturityBucket } from "@/lib/types";
 
@@ -31,6 +32,8 @@ export function ShopFilters({
   const activeMaturity = params.getAll("maturity");
   const activeHeat = params.getAll("heat");
   const organic = params.get("organic") === "1";
+  const activeCount = activeMaturity.length + activeHeat.length + (organic ? 1 : 0);
+  const [open, setOpen] = useState(false);
 
   const toggleMulti = (name: string, key: string) =>
     setParam((p) => {
@@ -42,7 +45,16 @@ export function ShopFilters({
   const toggleMaturity = (key: string) => toggleMulti("maturity", key);
 
   return (
-    <aside className="space-y-8">
+    <aside>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="mb-4 flex w-full items-center justify-between rounded-lg border border-sand bg-white px-4 py-2.5 text-sm font-medium text-forest lg:hidden"
+      >
+        <span>Filters{activeCount ? ` (${activeCount})` : ""}</span>
+        <span aria-hidden>{open ? "−" : "+"}</span>
+      </button>
+      <div className={`${open ? "block" : "hidden"} space-y-8 lg:block`}>
       {heat.length > 0 && (
         <div>
           <h3 className="text-sm font-semibold uppercase tracking-wide text-forest">Heat level</h3>
@@ -106,6 +118,7 @@ export function ShopFilters({
           Clear filters
         </button>
       )}
+      </div>
     </aside>
   );
 }
