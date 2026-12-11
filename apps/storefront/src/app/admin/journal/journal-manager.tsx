@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   generateJournalDraft,
@@ -42,6 +42,13 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
   const [err, setErr] = useState<string | null>(null);
   const working = pending || busy !== null;
 
+  // Scroll the editor into view when it opens (not on every keystroke), so clicking
+  // Edit on a post lower in the list gives clear feedback instead of silently opening above.
+  const editorRef = useRef<HTMLElement>(null);
+  const [openTick, setOpenTick] = useState(0);
+  const openEditor = () => setOpenTick((t) => t + 1);
+  useEffect(() => { if (openTick) editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [openTick]);
+
   const set = <K extends keyof Editor>(k: K, v: Editor[K]) => setEditor((e) => (e ? { ...e, [k]: v } : e));
 
   const generate = () =>
@@ -52,6 +59,7 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
         const p = await generateJournalDraft(topic);
         setEditor({ ...p });
         setTopic("");
+        openEditor();
       } catch (e) {
         setErr((e as Error).message);
       } finally {
@@ -116,7 +124,7 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
       }
     });
 
-  const editExisting = (p: AdminPost) =>
+  const editExisting = (p: AdminPost) => {
     setEditor({
       id: p.id,
       title: p.title,
@@ -127,6 +135,8 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
       faqs: p.faqs,
       readingMinutes: p.readingMinutes,
     });
+    openEditor();
+  };
 
   return (
     <div className="space-y-8">
@@ -151,7 +161,7 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
             {busy === "gen" ? "Writing…" : "Generate draft"}
           </button>
           <button
-            onClick={() => setEditor({ ...EMPTY })}
+            onClick={() => { setEditor({ ...EMPTY }); openEditor(); }}
             disabled={working}
             className="rounded-full border border-moss px-5 py-2 text-sm font-medium text-moss-600 transition hover:bg-moss hover:text-cream disabled:opacity-50"
           >
@@ -163,7 +173,7 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
 
       {/* Editor */}
       {editor && (
-        <section className="rounded-xl border border-sand bg-white p-5">
+        <section ref={editorRef} className="scroll-mt-4 rounded-xl border-2 border-moss/40 bg-white p-5 ring-4 ring-moss/10">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-medium text-forest">{editor.id ? "Edit post" : "Review draft"}</h2>
             <button onClick={() => setEditor(null)} className="text-sm text-stone hover:text-ink">Close</button>
