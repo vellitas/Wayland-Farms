@@ -1,18 +1,19 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getFeaturedCategoryTiles, getFeaturedProducts } from "@/lib/catalog";
-import { JOURNAL } from "@/lib/journal";
+import { getPublishedPosts } from "@/lib/journal";
 import { ProductCard } from "@/components/product-card";
 import { BotanicalRule, Sprig } from "@/components/botanical";
 
 export const revalidate = 300;
 
 export default async function HomePage() {
-  const [tiles, featured] = await Promise.all([
+  const [tiles, featured, allPosts] = await Promise.all([
     getFeaturedCategoryTiles(6),
     getFeaturedProducts(8),
+    getPublishedPosts(), // merges published DB posts (incl. the scheduled drip) with the originals
   ]);
-  const posts = [...JOURNAL].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2);
+  const posts = allPosts.slice(0, 3);
 
   return (
     <>
@@ -43,6 +44,11 @@ export default async function HomePage() {
                 Browse all seeds
               </Link>
             </div>
+            <ul className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-forest/80">
+              {["Grown & shipped in the USA", "Untreated & non-GMO", "Small family farm"].map((t) => (
+                <li key={t} className="flex items-center gap-1.5"><span className="text-sage" aria-hidden>✓</span> {t}</li>
+              ))}
+            </ul>
           </div>
           <div className="relative">
             <div className="absolute -inset-3 -z-10 rounded-[1.4rem] bg-sand/70" />
@@ -131,8 +137,9 @@ export default async function HomePage() {
         <div className="flex items-end justify-between">
           <div>
             <p className="eyebrow">Hand-selected</p>
-            <h2 className="mt-2 font-display text-4xl font-semibold">Fresh picks</h2>
+            <h2 className="mt-2 font-display text-4xl font-semibold">Featured varieties</h2>
           </div>
+          <Link href="/shop" className="text-sm font-medium text-moss hover:underline">Shop all →</Link>
         </div>
         <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {featured.map((p) => (
@@ -151,7 +158,7 @@ export default async function HomePage() {
             </div>
             <Link href="/journal" className="text-sm font-medium text-moss hover:underline">All guides →</Link>
           </div>
-          <div className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2">
+          <div className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
             {posts.map((p) => (
               <article key={p.slug}>
                 <p className="eyebrow">{p.category}</p>
