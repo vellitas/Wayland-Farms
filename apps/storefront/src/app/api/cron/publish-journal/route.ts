@@ -1,5 +1,7 @@
 import { db, schema, and, eq, sql } from "@wayland/db";
 import { revalidatePath } from "next/cache";
+import { pingIndexNow } from "@/lib/indexnow";
+import { SITE_URL } from "@/lib/site";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,10 +30,16 @@ export async function GET(req: Request) {
       .where(eq(schema.journalPosts.id, p.id));
     revalidatePath(`/journal/${p.slug}`);
   }
+  let pinged: { ok: boolean; status?: number; reason?: string } | null = null;
   if (due.length > 0) {
     revalidatePath("/journal");
     revalidatePath("/sitemap.xml");
+    // Tell IndexNow (Bing/Yandex) about the freshly published posts + the sitemap.
+    pinged = await pingIndexNow([
+      ...due.map((p) => `${SITE_URL}/journal/${p.slug}`),
+      `${SITE_URL}/sitemap.xml`,
+    ]);
   }
 
-  return new Response(`published ${due.length} scheduled post(s)`);
+  return Response.json({ published: due.length, slugs: due.map((p) => p.slug), indexnow: pinged });
 }
