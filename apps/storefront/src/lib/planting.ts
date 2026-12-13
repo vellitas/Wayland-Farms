@@ -80,6 +80,10 @@ export type LabelProduct = {
   canonicalName: string;
   organic: boolean;
   seedCount: number | null;
+  // From the most recent seed lot: germination test for the packet label (legally required).
+  germPct: number | null;
+  germDate: string | null; // "MM/YYYY"
+  lot: string | null;
 };
 
 /** Every sellable variety, as options for the label studio. */
@@ -87,6 +91,9 @@ export async function getLabelProducts(): Promise<LabelProduct[]> {
   const rows = (await db.execute(sql`
     select p.name, p.slug, p.sku, p.organic,
       (select max(seed_count) from variants v where v.product_id = p.id) seed_count,
+      (select s.germination_pct from seed_lots s where s.product_id = p.id and s.germination_pct is not null order by s.received_at desc limit 1) germ_pct,
+      (select to_char(s.germ_test_date, 'MM/YYYY') from seed_lots s where s.product_id = p.id and s.germ_test_date is not null order by s.received_at desc limit 1) germ_date,
+      (select s.lot_code from seed_lots s where s.product_id = p.id and s.lot_code is not null order by s.received_at desc limit 1) lot_code,
       coalesce(array_agg(distinct c.name) filter (where c.name is not null), '{}') cat_names
     from products p
     left join product_categories pc on pc.product_id = p.id
@@ -94,11 +101,15 @@ export async function getLabelProducts(): Promise<LabelProduct[]> {
     where p.enabled = true and p.kind = 'seed'
     group by p.id
     order by p.name`)) as unknown as {
-      name: string; slug: string; sku: string; organic: boolean; seed_count: number | null; cat_names: string[];
+      name: string; slug: string; sku: string; organic: boolean; seed_count: number | null;
+      germ_pct: number | null; germ_date: string | null; lot_code: string | null; cat_names: string[];
     }[];
   return rows.map((r) => ({
     slug: r.slug, sku: r.sku, name: r.name, organic: r.organic,
     seedCount: r.seed_count != null ? Number(r.seed_count) : null,
+    germPct: r.germ_pct != null ? Number(r.germ_pct) : null,
+    germDate: r.germ_date ?? null,
+    lot: r.lot_code ?? null,
     canonicalName: canonicalCropName(r.name, primaryCategory(r.cat_names ?? [])),
   }));
 }

@@ -346,11 +346,12 @@ function OrderCard({ order }: { order: PurchaseOrder }) {
 
 function ReceivePanel({ order, onDone }: { order: PurchaseOrder; onDone: () => void }) {
   const receivable = order.items.filter((it) => it.productId && it.variants.length > 0);
-  const [rows, setRows] = useState<Record<string, { variantId: string; packets: string }>>(() => {
-    const init: Record<string, { variantId: string; packets: string }> = {};
+  type Row = { variantId: string; packets: string; seedsPerPacket: string; germPct: string; germDate: string; lot: string; vendorSku: string };
+  const [rows, setRows] = useState<Record<string, Row>>(() => {
+    const init: Record<string, Row> = {};
     for (const it of receivable) {
       const v = it.variants[0]!;
-      init[it.id] = { variantId: v.id, packets: String(suggestPackets(it, v.seedCount)) };
+      init[it.id] = { variantId: v.id, packets: String(suggestPackets(it, v.seedCount)), seedsPerPacket: v.seedCount ? String(v.seedCount) : "", germPct: "", germDate: "", lot: "", vendorSku: "" };
     }
     return init;
   });
@@ -358,7 +359,14 @@ function ReceivePanel({ order, onDone }: { order: PurchaseOrder; onDone: () => v
 
   const submit = () => {
     const receipts = Object.entries(rows)
-      .map(([itemId, r]) => ({ itemId, variantId: r.variantId, packets: parseInt(r.packets) || 0 }))
+      .map(([itemId, r]) => ({
+        itemId, variantId: r.variantId, packets: parseInt(r.packets) || 0,
+        seedsPerPacket: r.seedsPerPacket ? parseInt(r.seedsPerPacket) : null,
+        germPct: r.germPct ? parseInt(r.germPct) : null,
+        germDate: r.germDate || null,
+        lot: r.lot.trim() || null,
+        vendorSku: r.vendorSku.trim() || null,
+      }))
       .filter((r) => r.variantId && r.packets > 0);
     start(async () => { await receivePurchaseOrder(order.id, receipts); onDone(); });
   };
@@ -371,19 +379,39 @@ function ReceivePanel({ order, onDone }: { order: PurchaseOrder; onDone: () => v
         {receivable.map((it) => {
           const row = rows[it.id]!;
           const variant = it.variants.find((v) => v.id === row.variantId);
+          const set = (patch: Partial<Row>) => setRows((s) => ({ ...s, [it.id]: { ...s[it.id]!, ...patch } }));
           return (
-            <div key={it.id} className="grid grid-cols-1 gap-2 sm:grid-cols-[2fr_1.4fr_0.8fr] sm:items-center">
-              <span className="text-sm text-ink">{it.description}<span className="ml-1 text-xs text-stone">({(it.seedCount ?? 0) * it.quantity || "?"} seeds in)</span></span>
-              <select value={row.variantId}
-                onChange={(e) => setRows((s) => ({ ...s, [it.id]: { variantId: e.target.value, packets: String(suggestPackets(it, it.variants.find((v) => v.id === e.target.value)?.seedCount ?? null)) } }))}
-                className="rounded-lg border border-sand px-2 py-1.5 text-sm">
-                {it.variants.map((v) => <option key={v.id} value={v.id}>{v.name}{v.seedCount ? ` · ${v.seedCount} seeds` : ""} (stock {v.stock})</option>)}
-              </select>
-              <label className="flex items-center gap-1 text-sm">
-                <input inputMode="numeric" value={row.packets} onChange={(e) => setRows((s) => ({ ...s, [it.id]: { ...row, packets: e.target.value } }))}
-                  className="w-20 rounded-lg border border-sand px-2 py-1.5 text-sm" />
-                <span className="text-xs text-stone">packets{variant ? ` → ${variant.stock + (parseInt(row.packets) || 0)}` : ""}</span>
-              </label>
+            <div key={it.id} className="rounded-lg border border-sand bg-white p-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[2fr_1.4fr_0.8fr] sm:items-center">
+                <span className="text-sm text-ink">{it.description}<span className="ml-1 text-xs text-stone">({(it.seedCount ?? 0) * it.quantity || "?"} seeds in)</span></span>
+                <select value={row.variantId}
+                  onChange={(e) => { const v = it.variants.find((x) => x.id === e.target.value); set({ variantId: e.target.value, packets: String(suggestPackets(it, v?.seedCount ?? null)), seedsPerPacket: v?.seedCount ? String(v.seedCount) : row.seedsPerPacket }); }}
+                  className="rounded-lg border border-sand px-2 py-1.5 text-sm">
+                  {it.variants.map((v) => <option key={v.id} value={v.id}>{v.name}{v.seedCount ? ` · ${v.seedCount} seeds` : ""} (stock {v.stock})</option>)}
+                </select>
+                <label className="flex items-center gap-1 text-sm">
+                  <input inputMode="numeric" value={row.packets} onChange={(e) => set({ packets: e.target.value })}
+                    className="w-20 rounded-lg border border-sand px-2 py-1.5 text-sm" />
+                  <span className="text-xs text-stone">packets{variant ? ` → ${variant.stock + (parseInt(row.packets) || 0)}` : ""}</span>
+                </label>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <label className="text-xs text-stone">Seeds/packet
+                  <input inputMode="numeric" value={row.seedsPerPacket} onChange={(e) => set({ seedsPerPacket: e.target.value })} className="mt-0.5 w-full rounded border border-sand px-2 py-1 text-sm text-ink" />
+                </label>
+                <label className="text-xs text-stone">Germ %
+                  <input inputMode="numeric" value={row.germPct} onChange={(e) => set({ germPct: e.target.value })} placeholder="e.g. 90" className="mt-0.5 w-full rounded border border-sand px-2 py-1 text-sm text-ink" />
+                </label>
+                <label className="text-xs text-stone">Germ test date
+                  <input type="date" value={row.germDate} onChange={(e) => set({ germDate: e.target.value })} className="mt-0.5 w-full rounded border border-sand px-2 py-1 text-sm text-ink" />
+                </label>
+                <label className="text-xs text-stone">Lot #
+                  <input value={row.lot} onChange={(e) => set({ lot: e.target.value })} className="mt-0.5 w-full rounded border border-sand px-2 py-1 text-sm text-ink" />
+                </label>
+                <label className="text-xs text-stone">Supplier SKU
+                  <input value={row.vendorSku} onChange={(e) => set({ vendorSku: e.target.value })} className="mt-0.5 w-full rounded border border-sand px-2 py-1 text-sm text-ink" />
+                </label>
+              </div>
             </div>
           );
         })}

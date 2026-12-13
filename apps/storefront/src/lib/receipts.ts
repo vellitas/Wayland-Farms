@@ -26,6 +26,7 @@ export type ParsedItem = {
 };
 export type ParsedReceipt = {
   isReceipt: boolean;
+  docType: "invoice" | "packing_slip" | "other";
   vendor: string;
   reference: string;
   date: string; // yyyy-mm-dd or ""
@@ -40,6 +41,7 @@ const SCHEMA = {
   type: "object", additionalProperties: false,
   properties: {
     isReceipt: { type: "boolean" },
+    docType: { type: "string", enum: ["invoice", "packing_slip", "other"] },
     vendor: { type: "string" },
     reference: { type: "string" },
     date: { type: "string" },
@@ -63,10 +65,14 @@ const SCHEMA = {
     taxCents: { type: "integer" },
     totalCents: { type: "integer" },
   },
-  required: ["isReceipt", "vendor", "reference", "date", "items", "subtotalCents", "shippingCents", "taxCents", "totalCents"],
+  required: ["isReceipt", "docType", "vendor", "reference", "date", "items", "subtotalCents", "shippingCents", "taxCents", "totalCents"],
 } as const;
 
-const SYSTEM = `You read ONE forwarded purchase receipt (an order confirmation or invoice from a seed vendor, a shipping service like EasyPost/USPS/UPS, an office-supply store, etc.) and extract it as structured data. Facts only from the document; never invent a price, quantity, or date.
+const SYSTEM = `You read ONE forwarded purchase document from a vendor and extract it as structured data. It may be an order confirmation or invoice (shows prices), OR a packing slip / packing list that ships inside the box (shows the items and quantities shipped but NO prices). Facts only from the document; never invent a price, quantity, or date.
+- docType: classify the document.
+  * "invoice" = shows prices or charges for what was bought (order confirmation, invoice, receipt, or a shipping charge).
+  * "packing_slip" = lists the items and quantities shipped but shows NO per-line prices and no money total (a packing list that comes in the box). Still extract every line with its quantity; leave unitPriceCents 0.
+  * "other" = neither (newsletter, marketing, a shipping-only notification with no items). Return empty items.
 - vendor: the seller's business name (e.g. "Osborne Seed", "True Leaf Market", "EasyPost", "Staples").
 - reference: the order/confirmation/invoice number if shown, else "".
 - date: the order or invoice date as YYYY-MM-DD if shown, else "".
@@ -82,7 +88,7 @@ const SYSTEM = `You read ONE forwarded purchase receipt (an order confirmation o
     * supplies = packaging, labels, envelopes, office supplies, printer ink.
     * seeds_plants, chemicals, fertilizers, repairs, storage, utilities, rent_lease, insurance, taxes_licenses, car_truck, fuel, other = use when clearly applicable.
 - subtotalCents, shippingCents, taxCents, totalCents: integer cents. If a value is not shown, use 0.
-- isReceipt: true if this really is a purchase receipt/invoice; false for anything else (newsletters, shipping-only notifications with no charge, marketing). If false, return empty items.
+- isReceipt: true only when docType is "invoice" (a priced purchase). false for a packing_slip or other.
 Never use em-dashes.`;
 
 export function stripHtml(html: string): string {
@@ -148,24 +154,27 @@ async function matchProductId(description: string, products: { id: string; token
   return best && best.score >= 0.6 && !tie ? best.id : null;
 }
 
-export type IngestResult = { id: string; vendorName: string; itemCount: number; totalCents: number; isReceipt: boolean };
+export type IngestResult = {
+  // draft = priced invoice saved for review; packing_slip_matched = slip attached to an
+  // existing open PO ready to receive; packing_slip_unmatched = slip saved as a draft
+  // because no open PO was found; ignored = not a purchase document.
+  kind: "draft" | "packing_slip_matched" | "packing_slip_unmatched" | "ignored";
+  id: string;
+  vendorName: string;
+  itemCount: number;
+  totalCents: number;
+  isReceipt: boolean;
+  matchedReference?: string | null;
+  matchedStatus?: string;
+};
 
-/** Parse an inbound receipt email and persist it as a DRAFT purchase order. */
-export async function ingestReceiptEmail(email: InboundEmail): Promise<IngestResult> {
-  const parsed = await parseReceiptEmail(email);
-  const rawText = (email.text && email.text.trim()) ? email.text.slice(0, 20000) : (email.html ? stripHtml(email.html).slice(0, 20000) : "");
-
-  if (!parsed.isReceipt || parsed.items.length === 0) {
-    return { id: "", vendorName: parsed.vendor, itemCount: 0, totalCents: 0, isReceipt: false };
-  }
-
+/** Create a DRAFT purchase order with its line items, returning the new PO id. */
+async function createDraftPO(parsed: ParsedReceipt, email: InboundEmail, rawText: string, subtotal: number, note: string | null): Promise<string> {
   const prodRows = (await db.execute(sql`select id, name from products where enabled = true`)) as unknown as { id: string; name: string }[];
   const products = prodRows.map((p) => ({ id: p.id, tokens: [...new Set(normTokens(p.name))] }));
 
   const vendorRow = (await db.execute(sql`select id from vendors where name ilike ${parsed.vendor} limit 1`)) as unknown as { id: string }[];
   const vendorId = vendorRow[0]?.id ?? null;
-
-  const subtotal = parsed.subtotalCents || parsed.items.reduce((s, i) => s + Math.max(1, i.quantity) * Math.max(0, i.unitPriceCents), 0);
   const placedAt = /^\d{4}-\d{2}-\d{2}$/.test(parsed.date) ? new Date(parsed.date + "T12:00:00Z") : undefined;
 
   const [po] = await db.insert(schema.purchaseOrders).values({
@@ -180,6 +189,7 @@ export async function ingestReceiptEmail(email: InboundEmail): Promise<IngestRes
     source: "email",
     emailFrom: email.from ?? null,
     rawText: rawText || null,
+    notes: note,
   }).returning({ id: schema.purchaseOrders.id });
 
   for (const it of parsed.items) {
@@ -201,6 +211,45 @@ export async function ingestReceiptEmail(email: InboundEmail): Promise<IngestRes
       scheduleFCategory: category,
     });
   }
+  return po!.id;
+}
 
-  return { id: po!.id, vendorName: parsed.vendor, itemCount: parsed.items.length, totalCents: subtotal + (parsed.shippingCents || 0) + (parsed.taxCents || 0), isReceipt: true };
+/**
+ * Ingest an inbound purchase document. A priced invoice becomes a DRAFT purchase
+ * order. A packing slip (no prices) is the proof that an already-placed order arrived:
+ * we match it to an open PO (by reference, else by vendor) and flag that PO for
+ * receiving, instead of creating a duplicate priceless order.
+ */
+export async function ingestReceiptEmail(email: InboundEmail): Promise<IngestResult> {
+  const parsed = await parseReceiptEmail(email);
+  const rawText = (email.text && email.text.trim()) ? email.text.slice(0, 20000) : (email.html ? stripHtml(email.html).slice(0, 20000) : "");
+
+  if (parsed.docType === "other" || parsed.items.length === 0) {
+    return { kind: "ignored", id: "", vendorName: parsed.vendor, itemCount: 0, totalCents: 0, isReceipt: false };
+  }
+
+  if (parsed.docType === "packing_slip") {
+    let match: { id: string; status: string; reference: string | null } | null = null;
+    if (parsed.reference) {
+      const r = (await db.execute(sql`select id, status, reference from purchase_orders where reference = ${parsed.reference} and status in ('draft','on_order') order by created_at desc limit 1`)) as unknown as { id: string; status: string; reference: string | null }[];
+      match = r[0] ?? null;
+    }
+    if (!match) {
+      const r = (await db.execute(sql`select id, status, reference from purchase_orders where vendor_name ilike ${parsed.vendor} and status in ('draft','on_order') order by created_at desc limit 1`)) as unknown as { id: string; status: string; reference: string | null }[];
+      match = r[0] ?? null;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    const note = `Packing slip received ${stamp} via email${email.from ? ` (${email.from})` : ""}. Verify quantities and mark received.`;
+    if (match) {
+      await db.execute(sql`update purchase_orders set notes = trim(both E'\n' from coalesce(notes, '') || E'\n' || ${note}), updated_at = now() where id = ${match.id}`);
+      return { kind: "packing_slip_matched", id: match.id, vendorName: parsed.vendor, itemCount: parsed.items.length, totalCents: 0, isReceipt: false, matchedReference: match.reference ?? parsed.reference, matchedStatus: match.status };
+    }
+    const id = await createDraftPO(parsed, email, rawText, 0, "Packing slip, no matching open purchase order found. Prices unknown; enter the invoice to complete.");
+    return { kind: "packing_slip_unmatched", id, vendorName: parsed.vendor, itemCount: parsed.items.length, totalCents: 0, isReceipt: false };
+  }
+
+  // Priced invoice -> draft PO for review.
+  const subtotal = parsed.subtotalCents || parsed.items.reduce((s, i) => s + Math.max(1, i.quantity) * Math.max(0, i.unitPriceCents), 0);
+  const id = await createDraftPO(parsed, email, rawText, subtotal, null);
+  return { kind: "draft", id, vendorName: parsed.vendor, itemCount: parsed.items.length, totalCents: subtotal + (parsed.shippingCents || 0) + (parsed.taxCents || 0), isReceipt: true };
 }

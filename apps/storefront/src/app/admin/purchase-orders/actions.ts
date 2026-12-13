@@ -62,19 +62,41 @@ export async function createPurchaseOrder(input: POInput): Promise<{ id: string 
   return { id: po!.id };
 }
 
-/** Receive: each receipt converts a line item's seed into packets on a chosen variant. */
-export async function receivePurchaseOrder(
-  orderId: string,
-  receipts: { itemId: string; variantId: string; packets: number }[],
-): Promise<void> {
+/**
+ * Receive: each receipt converts a line item's seed into packets on a chosen variant,
+ * and records the seed lot (germination %, test date, lot, supplier SKU) for labels and
+ * traceability. Lot fields are optional, but germ % and test date belong on the packet
+ * label, so receiving is the point of capture.
+ */
+export type Receipt = {
+  itemId: string;
+  variantId: string;
+  packets: number;
+  seedsPerPacket?: number | null;
+  germPct?: number | null;
+  germDate?: string | null; // yyyy-mm-dd
+  lot?: string | null;
+  vendorSku?: string | null;
+};
+
+export async function receivePurchaseOrder(orderId: string, receipts: Receipt[]): Promise<void> {
   await requireAdmin();
   const now = new Date();
+  const poRows = (await db.execute(sql`select vendor_name from purchase_orders where id = ${orderId} limit 1`)) as unknown as { vendor_name: string }[];
+  const supplier = poRows[0]?.vendor_name ?? null;
   for (const r of receipts) {
     if (!r.variantId || r.packets <= 0) continue;
-    await db.execute(sql`update variants set stock = stock + ${r.packets}, updated_at = now() where id = ${r.variantId}`);
+    // Keep the packet size in sync with how it was actually repacked, when provided.
+    await db.execute(sql`update variants set stock = stock + ${r.packets}, seed_count = coalesce(${r.seedsPerPacket ?? null}, seed_count), updated_at = now() where id = ${r.variantId}`);
     await db.update(schema.purchaseOrderItems)
       .set({ stockedVariantId: r.variantId, packetsAdded: r.packets, receivedAt: now })
       .where(eq(schema.purchaseOrderItems.id, r.itemId));
+    // One seed_lot per received line; replace any prior lot for this line on re-receive.
+    await db.execute(sql`delete from seed_lots where purchase_order_item_id = ${r.itemId}`);
+    await db.execute(sql`
+      insert into seed_lots (variant_id, product_id, purchase_order_item_id, supplier, vendor_sku, lot_code, germination_pct, germ_test_date, seeds_per_packet, packets_added)
+      select ${r.variantId}, i.product_id, ${r.itemId}, ${supplier}, ${r.vendorSku || null}, ${r.lot || null}, ${r.germPct ?? null}, ${r.germDate || null}, ${r.seedsPerPacket ?? null}, ${r.packets}
+      from purchase_order_items i where i.id = ${r.itemId}`);
   }
   await db.update(schema.purchaseOrders)
     .set({ status: "received", receivedAt: now, updatedAt: now })

@@ -86,13 +86,19 @@ export async function POST(req: Request) {
 
   try {
     const result = await ingestReceiptEmail(email);
-    if (!result.isReceipt) {
-      return Response.json({ ok: true, ignored: true, reason: "not a purchase receipt" });
+    if (result.kind === "ignored") {
+      return Response.json({ ok: true, ignored: true, reason: "not a purchase document" });
     }
     const admins = (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     if (admins.length) {
       try { await sendReceiptParsed(admins, { vendorName: result.vendorName, itemCount: result.itemCount, totalCents: result.totalCents }); }
       catch { /* notification is best-effort */ }
+    }
+    if (result.kind === "packing_slip_matched") {
+      return Response.json({ ok: true, packingSlip: true, matchedPurchaseOrderId: result.id, reference: result.matchedReference, status: result.matchedStatus, vendor: result.vendorName, items: result.itemCount, action: "ready to receive" });
+    }
+    if (result.kind === "packing_slip_unmatched") {
+      return Response.json({ ok: true, packingSlip: true, purchaseOrderId: result.id, vendor: result.vendorName, items: result.itemCount, note: "no matching open PO; saved as draft" });
     }
     return Response.json({ ok: true, purchaseOrderId: result.id, vendor: result.vendorName, items: result.itemCount });
   } catch (e) {

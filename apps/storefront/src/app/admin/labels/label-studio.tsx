@@ -128,14 +128,21 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
       bits.push(String(year));
       if (selected.organic) bits.push("Organic");
       if (amazon) bits.push("New");
+      const hasGerm = selected.germPct != null;
       ctx.font = "22px Georgia, serif";
-      ctx.fillText(bits.join(" · "), leftX, H - 54);
+      ctx.fillText(bits.join(" · "), leftX, hasGerm ? H - 78 : H - 54);
+
+      // Germination test (legally required on the packet) from the latest seed lot.
+      if (hasGerm) {
+        ctx.font = "19px Georgia, serif";
+        ctx.fillText(`Germ ${selected.germPct}%${selected.germDate ? ` · Tested ${selected.germDate}` : ""}`, leftX, H - 54);
+      }
 
       // Footer (FBM only — Amazon keeps the bottom clear of extra text near the QR).
       if (!amazon) {
         ctx.font = "17px sans-serif";
         ctx.fillStyle = "#555555";
-        ctx.fillText("scan to plant · waylandfarms.com", leftX, H - 24);
+        ctx.fillText(`${selected.lot ? `Lot ${selected.lot} · ` : ""}scan to plant · waylandfarms.com`, leftX, H - 24);
         ctx.fillStyle = "#000000";
       }
 

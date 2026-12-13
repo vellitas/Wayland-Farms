@@ -11,3 +11,4 @@ export * from "./journal-posts";
 export * from "./vendors";
 export * from "./bundles";
 export * from "./purchase-orders";
+export * from "./seed-lots";
