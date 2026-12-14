@@ -141,6 +141,13 @@
       "when": 1796880504328,
       "tag": "0019_watery_reaper",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797222593773,
+      "tag": "0020_flawless_nextwave",
+      "breakpoints": true
     }
   ]
 }
