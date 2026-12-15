@@ -40,17 +40,18 @@ export type PurchaseOrder = {
   source: string;
   emailFrom: string | null;
   notes: string | null;
+  trackingNumber: string | null;
   items: POItem[];
 };
 
 export async function getPurchaseOrders(): Promise<PurchaseOrder[]> {
   const orders = (await db.execute(sql`
     select id, vendor_id, vendor_name, status, reference, placed_at, received_at, total_cents,
-      shipping_cents, tax_cents, source, email_from, notes
+      shipping_cents, tax_cents, source, email_from, notes, tracking_number
     from purchase_orders order by placed_at desc, created_at desc`)) as unknown as {
     id: string; vendor_id: string | null; vendor_name: string; status: PurchaseOrder["status"];
     reference: string | null; placed_at: string; received_at: string | null; total_cents: number;
-    shipping_cents: number; tax_cents: number; source: string; email_from: string | null; notes: string | null;
+    shipping_cents: number; tax_cents: number; source: string; email_from: string | null; notes: string | null; tracking_number: string | null;
   }[];
   if (orders.length === 0) return [];
 
@@ -99,6 +100,7 @@ export async function getPurchaseOrders(): Promise<PurchaseOrder[]> {
     id: o.id, vendorId: o.vendor_id, vendorName: o.vendor_name, status: o.status, reference: o.reference,
     placedAt: o.placed_at, receivedAt: o.received_at, totalCents: o.total_cents,
     shippingCents: o.shipping_cents, taxCents: o.tax_cents, source: o.source, emailFrom: o.email_from, notes: o.notes,
+    trackingNumber: o.tracking_number,
     items: itemsByOrder.get(o.id) ?? [],
   }));
 }

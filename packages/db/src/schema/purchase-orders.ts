@@ -57,6 +57,9 @@ export const purchaseOrders = pgTable("purchase_orders", {
   totalCents: integer("total_cents").notNull().default(0),
   shippingCents: integer("shipping_cents").notNull().default(0),
   taxCents: integer("tax_cents").notNull().default(0),
+  // Inbound shipment tracking from the vendor, added as it arrives. Free text so it can
+  // hold one or several (comma-separated) carrier tracking numbers for a split shipment.
+  trackingNumber: text("tracking_number"),
   // Provenance: "manual" (entered in admin) or "email" (parsed from a forwarded receipt).
   source: text("source").notNull().default("manual"),
   emailFrom: text("email_from"), // sender of the forwarded receipt, when source = email

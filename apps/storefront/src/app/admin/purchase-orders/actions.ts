@@ -116,6 +116,14 @@ export async function setPurchaseOrderStatus(orderId: string, status: "on_order"
   revalidatePath("/admin/sourcing");
 }
 
+/** Record (or clear) the vendor's inbound tracking number(s) on a purchase order. */
+export async function setPurchaseOrderTracking(orderId: string, tracking: string): Promise<void> {
+  await requireAdmin();
+  const value = tracking.trim();
+  await db.execute(sql`update purchase_orders set tracking_number=${value || null}, updated_at=now() where id=${orderId}`);
+  revalidatePath("/admin/purchase-orders");
+}
+
 export async function deletePurchaseOrder(orderId: string): Promise<void> {
   await requireAdmin();
   await db.delete(schema.purchaseOrders).where(eq(schema.purchaseOrders.id, orderId));
