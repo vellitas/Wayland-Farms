@@ -214,6 +214,16 @@ async function createDraftPO(parsed: ParsedReceipt, email: InboundEmail, rawText
   return po!.id;
 }
 
+const AMAZON_ORDER_RE = /\b\d{3}-\d{7}-\d{7}\b/;
+/** An amazon.* sender (no-reply@amazon.ca, auto-confirm@amazon.com, seller notices). */
+function isAmazonSender(from?: string): boolean {
+  return /@(?:[a-z0-9.-]+\.)?amazon\.[a-z.]+/.test((from ?? "").toLowerCase());
+}
+/** The Amazon order-id pattern (xxx-xxxxxxx-xxxxxxx) in the reference, subject, or body. */
+function hasAmazonOrderNumber(parsed: ParsedReceipt, email: InboundEmail): boolean {
+  return AMAZON_ORDER_RE.test(parsed.reference ?? "") || AMAZON_ORDER_RE.test(`${email.subject ?? ""} ${email.text ?? ""}`);
+}
+
 /**
  * Ingest an inbound purchase document. A priced invoice becomes a DRAFT purchase
  * order. A packing slip (no prices) is the proof that an already-placed order arrived:
@@ -226,6 +236,20 @@ export async function ingestReceiptEmail(email: InboundEmail): Promise<IngestRes
 
   if (parsed.docType === "other" || parsed.items.length === 0) {
     return { kind: "ignored", id: "", vendorName: parsed.vendor, itemCount: 0, totalCents: 0, isReceipt: false };
+  }
+
+  // Guard: an Amazon SALES order (our own products listed under an Amazon order number,
+  // from an amazon.* sender) is a customer sale, not a purchase. Belongs in the amazon@
+  // sales pipeline; forwarded to receipts@ it would otherwise create a bogus PO. A real
+  // Amazon supply purchase (envelopes, etc.) won't match our seed catalog, so it still
+  // falls through to a normal draft PO below.
+  if (isAmazonSender(email.from) && hasAmazonOrderNumber(parsed, email)) {
+    const catRows = (await db.execute(sql`select id, name from products where enabled = true`)) as unknown as { id: string; name: string }[];
+    const catalog = catRows.map((p) => ({ id: p.id, tokens: [...new Set(normTokens(p.name))] }));
+    const ownHits = (await Promise.all(parsed.items.map((it) => matchProductId(it.description, catalog)))).filter(Boolean).length;
+    if (ownHits === parsed.items.length) {
+      return { kind: "ignored", id: "", vendorName: parsed.vendor, itemCount: 0, totalCents: 0, isReceipt: false };
+    }
   }
 
   if (parsed.docType === "packing_slip") {
