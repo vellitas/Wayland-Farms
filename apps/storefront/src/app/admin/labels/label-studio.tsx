@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LabelProduct } from "@/lib/planting";
+import { SHIPPER_LINE } from "@/lib/site";
 
 // DK-1209 at the QL-820NWB's 300 dpi: 2.4" x 1.1" = 720 x 330 px.
 const W = 720;
@@ -122,29 +123,36 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
       ctx.font = `bold ${px}px Georgia, 'Times New Roman', serif`;
       lines.forEach((ln, i) => ctx.fillText(ln, leftX, titleTop + px + i * (px + 6)));
 
-      // Seed / origin / year line near the bottom.
+      // Bottom block, stacked upward so lines never collide: shipper ID (always),
+      // then germ/test + "Below Standard" only when required, then the facts line.
+      // Germ % and test date are omitted on <=1 lb standard-meeting veg packets per the
+      // Federal Seed Act; they print only when the lot is below standard or the unit >1 lb.
+      let y = H - 26;
+      ctx.font = "16px sans-serif";
+      ctx.fillStyle = "#555555";
+      ctx.fillText(`${SHIPPER_LINE}${selected.lot ? ` · Lot ${selected.lot}` : ""}`, leftX, y);
+      ctx.fillStyle = "#000000";
+      y -= 28;
+
+      const showGerm = selected.germPct != null && (selected.belowStandard || selected.overPound);
+      if (showGerm) {
+        ctx.font = "19px Georgia, serif";
+        ctx.fillText(`Germ ${selected.germPct}%${selected.germDate ? ` · Tested ${selected.germDate}` : ""}`, leftX, y);
+        y -= 26;
+        if (selected.belowStandard) {
+          ctx.font = "bold 34px Georgia, serif"; // >= 8 pt at 300 dpi, conspicuous per 7 CFR 201.31
+          ctx.fillText("BELOW STANDARD", leftX, y);
+          y -= 40;
+        }
+      }
+
       const bits = [`${seeds} seeds`];
       if (origin.trim()) bits.push(origin.trim());
-      bits.push(String(year));
+      bits.push(`Packed for ${year}`);
       if (selected.organic) bits.push("Organic");
       if (amazon) bits.push("New");
-      const hasGerm = selected.germPct != null;
       ctx.font = "22px Georgia, serif";
-      ctx.fillText(bits.join(" · "), leftX, hasGerm ? H - 78 : H - 54);
-
-      // Germination test (legally required on the packet) from the latest seed lot.
-      if (hasGerm) {
-        ctx.font = "19px Georgia, serif";
-        ctx.fillText(`Germ ${selected.germPct}%${selected.germDate ? ` · Tested ${selected.germDate}` : ""}`, leftX, H - 54);
-      }
-
-      // Footer (FBM only — Amazon keeps the bottom clear of extra text near the QR).
-      if (!amazon) {
-        ctx.font = "17px sans-serif";
-        ctx.fillStyle = "#555555";
-        ctx.fillText(`${selected.lot ? `Lot ${selected.lot} · ` : ""}scan to plant · waylandfarms.com`, leftX, H - 24);
-        ctx.fillStyle = "#000000";
-      }
+      ctx.fillText(bits.join(" · "), leftX, y);
 
       // Planting QR (always present).
       const qc = document.createElement("canvas");

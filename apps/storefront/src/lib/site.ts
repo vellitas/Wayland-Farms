@@ -18,3 +18,7 @@ export const BUSINESS_BRAND = "Wayland Chiles";
 export const BUSINESS_PHONE = "+1 508-388-2911";
 export const SUPPORT_EMAIL = "seeds@waylandfarms.com";
 export const BUSINESS_ADDRESS_LINES = ["Wayland Chiles LLC", "2624 Deer Run Trl", "Loxahatchee, Florida 33470", "United States"];
+
+// Interstate shipper identification required on seed labels (Federal Seed Act). Name,
+// city, and state, the short form used where a full street address is not required.
+export const SHIPPER_LINE = "Wayland Chiles LLC · Loxahatchee, FL";
