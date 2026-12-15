@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { formatPrice } from "@/lib/format";
 import type { PurchaseOrder, POItem } from "@/lib/purchase-orders";
+import { parseTracking } from "@/lib/tracking";
 import { createPurchaseOrder, receivePurchaseOrder, setPurchaseOrderStatus, setPurchaseOrderTracking, deletePurchaseOrder, updatePoItem, updateDraftOrder, approveDraft, type POInput } from "./actions";
 import { CATEGORY_LABELS, SCHEDULE_F_CATEGORIES, type ScheduleFCategory } from "@/lib/schedule-f";
 
@@ -351,15 +352,28 @@ function TrackingEditor({ order }: { order: PurchaseOrder }) {
   const [saved, setSaved] = useState(false);
   const dirty = value.trim() !== (order.trackingNumber ?? "");
   const save = () => start(async () => { await setPurchaseOrderTracking(order.id, value); setSaved(true); setTimeout(() => setSaved(false), 1500); });
+  const parcels = parseTracking(order.trackingNumber);
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-      <span className="text-stone">Tracking</span>
-      <input value={value} onChange={(e) => { setValue(e.target.value); setSaved(false); }} placeholder="carrier tracking number(s)"
-        className="min-w-[14rem] flex-1 rounded border border-sand px-2 py-1 text-sm text-ink" />
-      <button onClick={save} disabled={pending || !dirty}
-        className="rounded-full border border-sand px-3 py-1 font-medium text-forest hover:border-forest disabled:opacity-40">
-        {pending ? "Saving…" : saved ? "Saved ✓" : "Save"}
-      </button>
+    <div className="mt-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-stone">Tracking</span>
+        <input value={value} onChange={(e) => { setValue(e.target.value); setSaved(false); }} placeholder="carrier tracking number(s), comma-separated"
+          className="min-w-[14rem] flex-1 rounded border border-sand px-2 py-1 text-sm text-ink" />
+        <button onClick={save} disabled={pending || !dirty}
+          className="rounded-full border border-sand px-3 py-1 font-medium text-forest hover:border-forest disabled:opacity-40">
+          {pending ? "Saving…" : saved ? "Saved ✓" : "Save"}
+        </button>
+      </div>
+      {parcels.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-2">
+          {parcels.map((p) => (
+            <a key={p.number} href={p.url} target="_blank" rel="noopener noreferrer"
+              className="rounded-full border border-moss/40 bg-moss/5 px-2 py-0.5 text-moss-600 hover:bg-moss hover:text-cream">
+              {p.carrier}: {p.number} ↗
+            </a>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
