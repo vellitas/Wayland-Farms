@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 // Amazon listing titles cram the description after a " | " (or a line break). The
 // packing slip only needs the title, so cut at the first separator. Our own clean
 // names have no separator and pass through unchanged.
-const packingTitle = (name: string) => name.split(/\s*\|\s*|\r?\n/)[0].trim();
+const packingTitle = (name: string) => (name.split(/\s*\|\s*|\r?\n/)[0] ?? name).trim();
 
 export default async function PackingSlipPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
