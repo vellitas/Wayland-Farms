@@ -4,9 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { LabelProduct } from "@/lib/planting";
 import { SHIPPER_LINE } from "@/lib/site";
 
-// DK-1209 at the QL-820NWB's 300 dpi: 2.4" x 1.1" = 720 x 330 px.
-const W = 720;
-const H = 330;
+// DK-1209 (29 x 62 mm) printable area in brother_ql's exact dots at 300 dpi: 306 x 696.
+// We draw landscape (long edge = width) and let brother_ql rotate it onto the label,
+// so the exported PNG maps 1:1 to the printable area with no scaling or distortion.
+const W = 696;
+const H = 306;
 const BRAND = "WAYLAND CHILES";
 
 type Mode = "fbm" | "amazon";

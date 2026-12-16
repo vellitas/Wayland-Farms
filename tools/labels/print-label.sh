@@ -18,7 +18,9 @@ PNG="${1:?usage: print-label.sh <label.png> [copies]}"
 COPIES="${2:-1}"
 PRINTER="${BROTHER_QL_USB:-usb://0x04f9:0x209c}"
 
+# --rotate auto turns the 696x306 landscape PNG onto the 29x62 label's 306x696 feed;
+# --no-cut stops the printer cutting after every label (cut by hand or at the end).
 for ((i = 0; i < COPIES; i++)); do
-  brother_ql -b pyusb -m QL-820NWB -p "$PRINTER" print -l 29x62 "$PNG"
+  brother_ql -b pyusb -m QL-820NWB -p "$PRINTER" print -l 29x62 --rotate auto --no-cut "$PNG"
 done
 echo "Printed $COPIES label(s) from $PNG"
