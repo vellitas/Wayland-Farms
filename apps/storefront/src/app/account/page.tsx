@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { db, sql, schema } from "@wayland/db";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, itemTitle } from "@/lib/format";
 import { orderDisplay } from "@/lib/order-number";
 import { AccountLogin } from "./account-login";
 import { ReorderButton, type ReorderItem } from "./reorder-button";
@@ -61,7 +61,7 @@ export default async function AccountPage() {
             const reorder: ReorderItem[] = o.items
               .map((it) => {
                 const p = it.productId ? prodMap.get(it.productId) : undefined;
-                return p && p.enabled ? { productId: it.productId!, slug: p.slug, name: it.name, imageUrl: p.image, priceCents: p.price } : null;
+                return p && p.enabled ? { productId: it.productId!, slug: p.slug, name: itemTitle(it.name), imageUrl: p.image, priceCents: p.price } : null;
               })
               .filter((x): x is ReorderItem => !!x);
             return (
@@ -85,7 +85,7 @@ export default async function AccountPage() {
                     return (
                       <li key={it.id} className="flex justify-between gap-4 py-1.5">
                         <span className="text-ink">
-                          {p ? <Link href={`/product/${p.slug}`} className="hover:text-moss">{it.name}</Link> : it.name}
+                          {p ? <Link href={`/product/${p.slug}`} className="hover:text-moss">{itemTitle(it.name)}</Link> : itemTitle(it.name)}
                           <span className="text-stone"> × {it.quantity}</span>
                         </span>
                         <span className="text-stone">{formatPrice(it.unitPriceCents * it.quantity)}</span>

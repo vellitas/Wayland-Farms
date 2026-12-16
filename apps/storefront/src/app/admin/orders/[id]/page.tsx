@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, eq, sql, schema } from "@wayland/db";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, itemTitle } from "@/lib/format";
 import { orderDisplay } from "@/lib/order-number";
 import { FulfillmentForm } from "./fulfillment-form";
 import { LabelPanel } from "./label-panel";
@@ -56,7 +56,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
               {order.items.map((it) => (
                 <li key={it.id} className="flex justify-between gap-4 py-2.5 text-sm">
                   <div>
-                    <p className="font-medium text-ink">{it.name}</p>
+                    <p className="font-medium text-ink">{itemTitle(it.name)}</p>
                     <p className="text-xs text-stone">{it.sku} · {it.quantity} × {formatPrice(it.unitPriceCents)}</p>
                     {it.productId && bundleParts.has(it.productId) && (
                       <ul className="mt-1 space-y-0.5 text-xs text-stone">
