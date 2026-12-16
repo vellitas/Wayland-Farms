@@ -9,6 +9,11 @@ import { PrintButton } from "./print-button";
 
 export const dynamic = "force-dynamic";
 
+// Amazon listing titles cram the description after a " | " (or a line break). The
+// packing slip only needs the title, so cut at the first separator. Our own clean
+// names have no separator and pass through unchanged.
+const packingTitle = (name: string) => name.split(/\s*\|\s*|\r?\n/)[0].trim();
+
 export default async function PackingSlipPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const order = await db.query.orders.findFirst({ where: eq(schema.orders.id, id), with: { items: true } });
@@ -102,7 +107,7 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
             {order.items.map((it) => (
               <tr key={it.id} className="break-inside-avoid border-b border-sand/70">
                 <td className="py-2.5">
-                  <p className="font-semibold">{it.name}</p>
+                  <p className="font-semibold">{packingTitle(it.name)}</p>
                   <p className="text-xs text-stone">SKU : {it.sku}</p>
                   {it.productId && bundleParts.has(it.productId) && (
                     <div className="mt-1.5 rounded border border-ink/15 bg-ink/[0.03] p-2 text-xs">
