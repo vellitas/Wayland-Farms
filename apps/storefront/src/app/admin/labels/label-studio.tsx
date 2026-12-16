@@ -84,28 +84,28 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
       ctx.textBaseline = "alphabetic";
 
       const amazon = mode === "amazon";
-      const qrSize = amazon ? 120 : 150;
-      const qrX = W - qrSize - 24;
-      const qrY = amazon ? H - qrSize - 20 : Math.round((H - qrSize) / 2) + 6;
-      const textRight = qrX - 20;
       const leftX = 30;
-      const maxTextW = textRight - leftX;
+      // FBM shows a planting QR on the right; FBA (amazon) drops it and uses full width.
+      const qrSize = 150;
+      const qrX = W - qrSize - 24;
+      const qrY = Math.round((H - qrSize) / 2) + 6;
+      const maxTextW = amazon ? W - leftX - 24 : qrX - 20 - leftX;
 
-      // Amazon: FNSKU barcode across the top.
+      // Amazon/FBA: Code 128 FNSKU barcode across the top, as large as the label allows.
       let topY = 28;
       if (amazon && fnsku.trim()) {
         try {
           const bc = document.createElement("canvas");
           bwip.default.toCanvas(bc, {
-            bcid: "code128", text: fnsku.trim().toUpperCase(), scale: 3, height: 12, includetext: false, backgroundcolor: "FFFFFF",
+            bcid: "code128", text: fnsku.trim().toUpperCase(), scale: 3, height: 16, includetext: false, backgroundcolor: "FFFFFF",
           });
-          const bw = Math.min(460, bc.width);
-          const bh = 64;
-          ctx.drawImage(bc, (W - bw) / 2, 8, bw, bh);
-          ctx.font = "20px 'Courier New', monospace";
+          const bw = Math.min(W - 80, bc.width);
+          const bh = 96;
+          ctx.drawImage(bc, (W - bw) / 2, 10, bw, bh);
+          ctx.font = "22px 'Courier New', monospace";
           ctx.textAlign = "center";
-          ctx.fillText(fnsku.trim().toUpperCase(), W / 2, 8 + bh + 20);
-          topY = 8 + bh + 44;
+          ctx.fillText(fnsku.trim().toUpperCase(), W / 2, 10 + bh + 22);
+          topY = 10 + bh + 42;
         } catch {
           ctx.font = "16px sans-serif";
           ctx.textAlign = "center";
@@ -137,30 +137,35 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
       ctx.fillText(bits.join(" · "), leftX, y);
       y += 28;
 
-      // Germ % and test date are omitted on <=1 lb standard-meeting veg packets per the
-      // Federal Seed Act; they print only when the lot is below standard or the unit >1 lb.
-      const showGerm = selected.germPct != null && (selected.belowStandard || selected.overPound);
-      if (showGerm) {
-        if (selected.belowStandard) {
-          ctx.font = "bold 34px Georgia, serif"; // >= 8 pt at 300 dpi, conspicuous per 7 CFR 201.31
-          ctx.fillText("BELOW STANDARD", leftX, y);
-          y += 34;
+      // The FBA scan label stays lean (barcode + FNSKU + title + facts incl. condition).
+      // The retail/FBM label carries the full Federal Seed Act block: germ-when-required,
+      // shipper identification, and the planting QR.
+      if (!amazon) {
+        // Germ % and test date are omitted on <=1 lb standard-meeting veg packets per the
+        // Federal Seed Act; they print only when the lot is below standard or the unit >1 lb.
+        const showGerm = selected.germPct != null && (selected.belowStandard || selected.overPound);
+        if (showGerm) {
+          if (selected.belowStandard) {
+            ctx.font = "bold 34px Georgia, serif"; // >= 8 pt at 300 dpi, conspicuous per 7 CFR 201.31
+            ctx.fillText("BELOW STANDARD", leftX, y);
+            y += 34;
+          }
+          ctx.font = "18px Georgia, serif";
+          ctx.fillText(`Germ ${selected.germPct}%${selected.germDate ? ` · Tested ${selected.germDate}` : ""}`, leftX, y);
         }
-        ctx.font = "18px Georgia, serif";
-        ctx.fillText(`Germ ${selected.germPct}%${selected.germDate ? ` · Tested ${selected.germDate}` : ""}`, leftX, y);
+
+        // Shipper identification (required on the interstate retail packet) + lot (NY etc.).
+        ctx.font = "15px sans-serif";
+        ctx.fillStyle = "#555555";
+        ctx.fillText(`${SHIPPER_LINE}${selected.lot ? ` · Lot ${selected.lot}` : ""}`, leftX, H - 18);
+        ctx.fillStyle = "#000000";
+
+        // Planting QR.
+        const qc = document.createElement("canvas");
+        await QRCode.toCanvas(qc, plantUrl, { margin: 1, width: qrSize * 2, errorCorrectionLevel: "M" });
+        if (cancelled) return;
+        ctx.drawImage(qc, qrX, qrY, qrSize, qrSize);
       }
-
-      // Shipper identification (required on every interstate seed packet) + lot (NY etc.).
-      ctx.font = "15px sans-serif";
-      ctx.fillStyle = "#555555";
-      ctx.fillText(`${SHIPPER_LINE}${selected.lot ? ` · Lot ${selected.lot}` : ""}`, leftX, H - 18);
-      ctx.fillStyle = "#000000";
-
-      // Planting QR (always present).
-      const qc = document.createElement("canvas");
-      await QRCode.toCanvas(qc, plantUrl, { margin: 1, width: qrSize * 2, errorCorrectionLevel: "M" });
-      if (cancelled) return;
-      ctx.drawImage(qc, qrX, qrY, qrSize, qrSize);
 
       if (printRef.current) printRef.current.src = canvas.toDataURL("image/png");
     })();
