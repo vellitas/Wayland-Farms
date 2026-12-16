@@ -44,7 +44,7 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
   const [fnsku, setFnsku] = useState("");
   const [name, setName] = useState("");
   const [seeds, setSeeds] = useState(10);
-  const [origin, setOrigin] = useState("USA");
+  const [origin, setOrigin] = useState("Product of USA");
   const [year, setYear] = useState(new Date().getFullYear());
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const printRef = useRef<HTMLImageElement>(null);
@@ -114,47 +114,47 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
         }
       }
 
-      // Brand line.
+      // Top-down flow (brand, variety, facts, optional germ), with the required shipper
+      // line pinned to the bottom edge. Tuned for the DK-1209's 306 px printable height.
       ctx.textAlign = "left";
-      ctx.font = "bold 24px Georgia, serif";
-      ctx.fillText(BRAND, leftX, topY + 24);
+      ctx.font = "bold 22px Georgia, serif";
+      ctx.fillText(BRAND, leftX, topY + 22);
 
       // Variety name (editable), up to two lines.
-      const titleTop = topY + 40;
-      const { px, lines } = layoutTitle(ctx, name || selected.canonicalName, maxTextW, amazon ? 34 : 42, 20);
+      const titleTop = topY + 34;
+      const { px, lines } = layoutTitle(ctx, name || selected.canonicalName, maxTextW, amazon ? 30 : 36, 18);
       ctx.font = `bold ${px}px Georgia, 'Times New Roman', serif`;
-      lines.forEach((ln, i) => ctx.fillText(ln, leftX, titleTop + px + i * (px + 6)));
+      lines.forEach((ln, i) => ctx.fillText(ln, leftX, titleTop + px + i * (px + 4)));
+      let y = titleTop + px + (lines.length - 1) * (px + 4) + 30;
 
-      // Bottom block, stacked upward so lines never collide: shipper ID (always),
-      // then germ/test + "Below Standard" only when required, then the facts line.
-      // Germ % and test date are omitted on <=1 lb standard-meeting veg packets per the
-      // Federal Seed Act; they print only when the lot is below standard or the unit >1 lb.
-      let y = H - 26;
-      ctx.font = "16px sans-serif";
-      ctx.fillStyle = "#555555";
-      ctx.fillText(`${SHIPPER_LINE}${selected.lot ? ` · Lot ${selected.lot}` : ""}`, leftX, y);
-      ctx.fillStyle = "#000000";
-      y -= 28;
-
-      const showGerm = selected.germPct != null && (selected.belowStandard || selected.overPound);
-      if (showGerm) {
-        ctx.font = "19px Georgia, serif";
-        ctx.fillText(`Germ ${selected.germPct}%${selected.germDate ? ` · Tested ${selected.germDate}` : ""}`, leftX, y);
-        y -= 26;
-        if (selected.belowStandard) {
-          ctx.font = "bold 34px Georgia, serif"; // >= 8 pt at 300 dpi, conspicuous per 7 CFR 201.31
-          ctx.fillText("BELOW STANDARD", leftX, y);
-          y -= 40;
-        }
-      }
-
+      // Facts line.
       const bits = [`${seeds} seeds`];
       if (origin.trim()) bits.push(origin.trim());
       bits.push(`Packed for ${year}`);
       if (selected.organic) bits.push("Organic");
       if (amazon) bits.push("New");
-      ctx.font = "22px Georgia, serif";
+      ctx.font = "20px Georgia, serif";
       ctx.fillText(bits.join(" · "), leftX, y);
+      y += 28;
+
+      // Germ % and test date are omitted on <=1 lb standard-meeting veg packets per the
+      // Federal Seed Act; they print only when the lot is below standard or the unit >1 lb.
+      const showGerm = selected.germPct != null && (selected.belowStandard || selected.overPound);
+      if (showGerm) {
+        if (selected.belowStandard) {
+          ctx.font = "bold 34px Georgia, serif"; // >= 8 pt at 300 dpi, conspicuous per 7 CFR 201.31
+          ctx.fillText("BELOW STANDARD", leftX, y);
+          y += 34;
+        }
+        ctx.font = "18px Georgia, serif";
+        ctx.fillText(`Germ ${selected.germPct}%${selected.germDate ? ` · Tested ${selected.germDate}` : ""}`, leftX, y);
+      }
+
+      // Shipper identification (required on every interstate seed packet) + lot (NY etc.).
+      ctx.font = "15px sans-serif";
+      ctx.fillStyle = "#555555";
+      ctx.fillText(`${SHIPPER_LINE}${selected.lot ? ` · Lot ${selected.lot}` : ""}`, leftX, H - 18);
+      ctx.fillStyle = "#000000";
 
       // Planting QR (always present).
       const qc = document.createElement("canvas");
