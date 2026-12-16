@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { db, sql, schema } from "@wayland/db";
 import { formatPrice, itemTitle } from "@/lib/format";
+import { parseTracking } from "@/lib/tracking";
 import { orderDisplay } from "@/lib/order-number";
 import { AccountLogin } from "./account-login";
 import { ReorderButton, type ReorderItem } from "./reorder-button";
@@ -74,7 +75,16 @@ export default async function AccountPage() {
                       {o.fulfillmentStatus ? ` · ${o.fulfillmentStatus.replace(/_/g, " ")}` : ""}
                     </p>
                     {o.trackingNumber && (
-                      <p className="mt-0.5 text-xs text-stone">Tracking: <span className="font-medium text-ink">{o.trackingNumber}</span>{o.shippingMethod ? ` · ${o.shippingMethod}` : ""}</p>
+                      <p className="mt-0.5 text-xs text-stone">
+                        Tracking:{" "}
+                        {parseTracking(o.trackingNumber).map((t, i) => (
+                          <span key={t.number}>
+                            {i > 0 ? ", " : ""}
+                            <a href={t.url} target="_blank" rel="noopener noreferrer" className="font-medium text-moss hover:underline">{t.number}</a>
+                          </span>
+                        ))}
+                        {o.shippingMethod ? ` · ${o.shippingMethod}` : ""}
+                      </p>
                     )}
                   </div>
                   <ReorderButton items={reorder} />
