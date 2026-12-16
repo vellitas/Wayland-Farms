@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PolicyPage } from "@/components/policy-page";
-import { SITE_ADDRESS, SITE_EMAIL, SITE_NAME } from "@/lib/site";
+import { SITE_ADDRESS, SITE_EMAIL, SITE_NAME, BUSINESS_PHONE } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -21,6 +21,11 @@ export default function ContactPage() {
         <a href={`mailto:${SITE_EMAIL}`}>{SITE_EMAIL}</a>
         <br />
         We aim to reply within 1–2 business days.
+      </p>
+
+      <h2>Phone</h2>
+      <p>
+        <a href={`tel:${BUSINESS_PHONE.replace(/[^\d+]/g, "")}`}>{BUSINESS_PHONE}</a>
       </p>
 
       <h2>Mailing address</h2>

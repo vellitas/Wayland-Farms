@@ -72,14 +72,13 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
               <>
                 <p>{[addr.street1, addr.street2].filter(Boolean).join(", ")}</p>
                 <p>{[addr.city, addr.state, addr.postalCode].filter(Boolean).join(", ")}</p>
-                {addr.country && <p>{addr.country}</p>}
+                {addr.country && addr.country !== "US" && <p>{addr.country}</p>}
               </>
             )}
-            <p className="mt-1">{order.email}</p>
+            {order.email && !order.email.endsWith("@marketplace.invalid") && <p className="mt-1">{order.email}</p>}
           </div>
           <div className="text-right text-sm text-stone">
             {order.shippingMethod && <p>Shipped via {order.shippingMethod}</p>}
-            <p className="mt-1">Payment method Credit or debit card</p>
           </div>
         </div>
 
@@ -93,7 +92,7 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
         <table className="mt-4 w-full text-sm">
           <thead className="border-b border-ink/20 text-xs uppercase tracking-wide text-stone">
             <tr>
-              <th className="py-1.5 text-left font-medium">Order {orderDisplay(order)}</th>
+              <th className="py-1.5 text-left font-medium">Item</th>
               <th className="py-1.5 text-right font-medium">Qty</th>
               <th className="py-1.5 pl-6 text-right font-medium">Amount</th>
             </tr>
