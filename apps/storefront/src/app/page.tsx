@@ -1,17 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
-import { getFeaturedCategoryTiles, getFeaturedProducts } from "@/lib/catalog";
-import { HeroCarousel } from "@/components/hero-carousel";
+import { getFeaturedCategoryTiles, getFeaturedProducts, getHeroImages } from "@/lib/catalog";
 import { getPublishedPosts } from "@/lib/journal";
 import { ProductCard } from "@/components/product-card";
+import { HeroCarousel } from "@/components/hero-carousel";
 import { BotanicalRule, Sprig } from "@/components/botanical";
 
 export const revalidate = 300;
 
 export default async function HomePage() {
-  const [tiles, featured, allPosts] = await Promise.all([
+  const [tiles, featured, heroImages, allPosts] = await Promise.all([
     getFeaturedCategoryTiles(6),
     getFeaturedProducts(8),
+    getHeroImages(5),
     getPublishedPosts(), // merges published DB posts (incl. the scheduled drip) with the originals
   ]);
   const posts = allPosts.slice(0, 3);
@@ -53,7 +54,7 @@ export default async function HomePage() {
           </div>
           <div className="relative">
             <div className="absolute -inset-3 -z-10 rounded-[1.4rem] bg-sand/70" />
-            <HeroCarousel />
+            <HeroCarousel images={heroImages} />
           </div>
         </div>
       </section>

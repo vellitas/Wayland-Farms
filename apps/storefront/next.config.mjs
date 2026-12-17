@@ -22,11 +22,9 @@ const nextConfig = {
   // Admin photo uploads go through a server action; phone photos exceed the 1 MB default.
   experimental: { serverActions: { bodySizeLimit: "12mb" } },
   images: {
-    // Serve images directly from their source (Supabase/Ecwid CDN) instead of Vercel's
-    // optimizer. The free-tier optimization quota was being exhausted, which made the
-    // proxy return 402 and broke nearly every photo site-wide. Supabase already fronts
-    // these with a CDN, so direct delivery is reliable; re-enable optimization only if
-    // we move to a plan with headroom.
+    // The Vercel free-tier image-optimization cap was being exhausted, which made
+    // /_next/image return 404 and broke every <Image> site-wide. Serve the already
+    // web-sized Supabase originals directly (no optimizer) so images always load.
     unoptimized: true,
     remotePatterns: [
       // Ecwid CDN (legacy, being migrated off).
@@ -34,6 +32,7 @@ const nextConfig = {
       // Supabase Storage (re-hosted product images).
       { protocol: "https", hostname: "bniyrghidaieoeuzzprv.supabase.co" },
     ],
+    minimumCacheTTL: 86400,
   },
 };
 

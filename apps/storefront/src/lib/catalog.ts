@@ -147,6 +147,33 @@ export async function getFeaturedCategories(limit = 8): Promise<Category[]> {
     .slice(0, limit);
 }
 
+/** A handful of strong chile/tomato product photos for the rotating home hero. */
+export async function getHeroImages(limit = 5): Promise<string[]> {
+  const res = (await db.execute(sql`
+    select distinct on (p.id) pi.url
+    from products p
+    join product_categories pc on pc.product_id = p.id
+    join categories c on c.id = pc.category_id
+    join product_images pi on pi.product_id = p.id
+    where p.enabled and p.kind = 'seed' and c.name in ('Chile', 'Tomato')
+      and p.featured
+    order by p.id, pi.position
+    limit ${limit}`)) as unknown as { url: string }[];
+  // Fall back to any in-stock chile/tomato photo if too few are flagged featured.
+  if (res.length >= 3) return res.map((r) => r.url);
+  const more = (await db.execute(sql`
+    select distinct on (p.id) pi.url
+    from products p
+    join product_categories pc on pc.product_id = p.id
+    join categories c on c.id = pc.category_id
+    join product_images pi on pi.product_id = p.id
+    join variants v on v.product_id = p.id
+    where p.enabled and p.kind = 'seed' and c.name in ('Chile', 'Tomato') and v.stock > 0
+    order by p.id, pi.position
+    limit ${limit}`)) as unknown as { url: string }[];
+  return more.map((r) => r.url);
+}
+
 /** Featured categories each with a representative product photo for image tiles. */
 export async function getFeaturedCategoryTiles(
   limit = 6,
