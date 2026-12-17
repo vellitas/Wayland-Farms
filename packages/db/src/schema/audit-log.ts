@@ -3,7 +3,7 @@ import { pgTable, uuid, text, timestamp } from "drizzle-orm/pg-core";
 /**
  * Admin access + mutation audit trail, focused on access to customer PII (viewing,
  * printing, and editing orders, which carry shipping addresses). Required to attest
- * audit logging for Amazon's SP-API data-protection review. Retained ~6 months, then
+ * audit logging for Amazon's SP-API data-protection review. Retained 12 months, then
  * purged by the purge-audit-log cron.
  */
 export const auditLog = pgTable("audit_log", {
