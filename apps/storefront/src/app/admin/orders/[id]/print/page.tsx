@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, eq, sql, schema } from "@wayland/db";
 import { formatPrice, itemTitle } from "@/lib/format";
+import { logAudit } from "@/lib/audit";
 import { orderDisplay } from "@/lib/order-number";
 import QRCode from "qrcode";
 import { BUSINESS_BRAND, BUSINESS_ADDRESS_LINES, BUSINESS_PHONE, SUPPORT_EMAIL, SITE_URL } from "@/lib/site";
@@ -13,6 +14,7 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const order = await db.query.orders.findFirst({ where: eq(schema.orders.id, id), with: { items: true } });
   if (!order) notFound();
+  await logAudit("print_packing_slip", { target: order.id });
 
   // Pull-list for any bundle in the order: what seed packets to pack into it.
   const pids = [...new Set(order.items.map((i) => i.productId).filter((p): p is string => !!p))];

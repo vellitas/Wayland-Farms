@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, and, asc, eq, inArray, isNull, schema, sql } from "@wayland/db";
 import { createClient, isAllowedAdmin } from "@/lib/supabase/server";
+import { logAudit } from "@/lib/audit";
 import { listServices, buyLabelForService, refundLabel, type ServiceRate } from "@/lib/easypost";
 import { toParcelOunces } from "@/lib/shipping";
 import { sendBackInStock, sendShippingNotification } from "@/lib/email";
@@ -87,6 +88,7 @@ export async function updateOrder(
   },
 ) {
   await requireAdmin();
+  await logAudit("update_order", { target: orderId });
   const prev = await db.query.orders.findFirst({
     where: eq(schema.orders.id, orderId),
     columns: { fulfillmentStatus: true },
@@ -135,6 +137,7 @@ export async function updateShippingAddress(
   addr: { name?: string; company?: string; street1?: string; street2?: string; city?: string; state?: string; postalCode?: string; country?: string; phone?: string },
 ) {
   await requireAdmin();
+  await logAudit("update_address", { target: orderId });
   const clean: Record<string, string> = {};
   for (const [k, v] of Object.entries(addr)) {
     const t = (v ?? "").toString().trim();

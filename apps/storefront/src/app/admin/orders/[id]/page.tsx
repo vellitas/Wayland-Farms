@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { db, eq, sql, schema } from "@wayland/db";
 import { formatPrice, itemTitle } from "@/lib/format";
 import { parseTracking } from "@/lib/tracking";
+import { logAudit } from "@/lib/audit";
 import { orderDisplay } from "@/lib/order-number";
 import { FulfillmentForm } from "./fulfillment-form";
 import { LabelPanel } from "./label-panel";
@@ -18,6 +19,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     with: { items: true, customer: true },
   });
   if (!order) notFound();
+  await logAudit("view_order", { target: order.id, detail: order.channel });
 
   const pids = [...new Set(order.items.map((i) => i.productId).filter((p): p is string => !!p))];
   const bundleParts = new Map<string, { name: string; sku: string; quantity: number }[]>();
