@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getFeaturedCategoryTiles, getFeaturedProducts } from "@/lib/catalog";
+import { HeroCarousel } from "@/components/hero-carousel";
 import { getPublishedPosts } from "@/lib/journal";
 import { ProductCard } from "@/components/product-card";
 import { BotanicalRule, Sprig } from "@/components/botanical";
@@ -52,7 +53,7 @@ export default async function HomePage() {
           </div>
           <div className="relative">
             <div className="absolute -inset-3 -z-10 rounded-[1.4rem] bg-sand/70" />
-            <div className="aspect-[4/5] rounded-card bg-[url('https://d2j6dbq0eux0bg.cloudfront.net/images/44871590/2712447708.jpg')] bg-cover bg-center shadow-2xl shadow-forest/15 ring-1 ring-forest/10" />
+            <HeroCarousel />
           </div>
         </div>
       </section>
