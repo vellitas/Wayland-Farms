@@ -63,12 +63,14 @@ async function main() {
   const pt = ptMap();
   const rows = parseCsv(readFileSync(join(DL, "amazon-site-reconcile.csv"), "utf8")).slice(1);
 
-  // The colored Bhut singles fuzzy-matched to the $16 Bhut Collection, but they are
-  // single 10-seed packets and should price like the Red Bhut single ($7.49), not the
-  // multipack. Pin them explicitly so the mapping can't lift them to the collection price.
+  // Bhut SKUs the reconcile titles got wrong. Despite single-sounding stale titles
+  // ("Bhut Jolokia (Yellow)"), the CCS.BHU.{C,G,P,W,Y} and CS.BHU.G listings are actually
+  // 4-variety Ghost Pepper Collections and must price as a set (4 x $7.49 - $1.50 = $28.46),
+  // not a single packet. Only CCS.BHU.B is a genuine single ($7.49). Pin all explicitly.
   const PRICE_OVERRIDE: Record<string, number> = {
-    "CCS.BHU.C.1": 749, "CCS.BHU.G1": 749, "CCS.BHU.P.1": 749, "CCS.BHU.W.1": 749,
-    "CCS.BHU.Y.1": 749, "CS.BHU.G.1": 749, "CCS.BHU.B.1": 749,
+    "CCS.BHU.C.1": 2846, "CCS.BHU.G1": 2846, "CS.BHU.G.1": 2846,
+    "CCS.BHU.P.1": 2846, "CCS.BHU.W.1": 2846, "CCS.BHU.Y.1": 2846,
+    "CCS.BHU.B.1": 749,
   };
 
   // Build candidate list: sku -> target site price (cents) from best available mapping.
