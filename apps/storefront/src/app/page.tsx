@@ -12,7 +12,7 @@ export default async function HomePage() {
   const [tiles, featured, heroImages, allPosts] = await Promise.all([
     getFeaturedCategoryTiles(6),
     getFeaturedProducts(8),
-    getHeroImages(5),
+    getHeroImages(6),
     getPublishedPosts(), // merges published DB posts (incl. the scheduled drip) with the originals
   ]);
   const posts = allPosts.slice(0, 3);

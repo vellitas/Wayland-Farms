@@ -147,31 +147,25 @@ export async function getFeaturedCategories(limit = 8): Promise<Category[]> {
     .slice(0, limit);
 }
 
-/** A handful of strong chile/tomato product photos for the rotating home hero. */
+/**
+ * Curated rotating home hero: live on-the-plant superhot photos, a red Carolina
+ * Reaper leading. Hand-picked (order matters) rather than query-driven so the
+ * carousel always opens on the hero shot and never surfaces packet/studio images.
+ */
+const HERO_IMAGE_BASE =
+  "https://bniyrghidaieoeuzzprv.supabase.co/storage/v1/object/public/product-images/images/44871590";
+const HERO_IMAGE_FILES = [
+  "2652667301.jpg", // Carolina Reaper (Red), on the plant, scorpion tails
+  "2652638255.jpg", // Moruga Scorpion, ripe red cluster
+  "2652630065.jpg", // Bhut Jolokia (Ghost), elongated red pods
+  "2652638370.jpg", // Dragon's Breath, lush red-and-green cluster
+  "2652635860.jpg", // 7 Pot Douglah, chocolate pod for color variety
+  "2652638275.jpg", // Trinidad Scorpion Red
+];
+
+/** A handful of strong superhot plant photos for the rotating home hero. */
 export async function getHeroImages(limit = 5): Promise<string[]> {
-  const res = (await db.execute(sql`
-    select distinct on (p.id) pi.url
-    from products p
-    join product_categories pc on pc.product_id = p.id
-    join categories c on c.id = pc.category_id
-    join product_images pi on pi.product_id = p.id
-    where p.enabled and p.kind = 'seed' and c.name in ('Chile', 'Tomato')
-      and p.featured
-    order by p.id, pi.position
-    limit ${limit}`)) as unknown as { url: string }[];
-  // Fall back to any in-stock chile/tomato photo if too few are flagged featured.
-  if (res.length >= 3) return res.map((r) => r.url);
-  const more = (await db.execute(sql`
-    select distinct on (p.id) pi.url
-    from products p
-    join product_categories pc on pc.product_id = p.id
-    join categories c on c.id = pc.category_id
-    join product_images pi on pi.product_id = p.id
-    join variants v on v.product_id = p.id
-    where p.enabled and p.kind = 'seed' and c.name in ('Chile', 'Tomato') and v.stock > 0
-    order by p.id, pi.position
-    limit ${limit}`)) as unknown as { url: string }[];
-  return more.map((r) => r.url);
+  return HERO_IMAGE_FILES.slice(0, limit).map((f) => `${HERO_IMAGE_BASE}/${f}`);
 }
 
 /** Featured categories each with a representative product photo for image tiles. */
