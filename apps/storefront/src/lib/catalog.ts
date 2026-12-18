@@ -155,12 +155,12 @@ export async function getFeaturedCategories(limit = 8): Promise<Category[]> {
 const HERO_IMAGE_BASE =
   "https://bniyrghidaieoeuzzprv.supabase.co/storage/v1/object/public/product-images/images/44871590";
 const HERO_IMAGE_FILES = [
-  "2652667301.jpg", // Carolina Reaper (Red), on the plant, scorpion tails
-  "2652638255.jpg", // Moruga Scorpion, ripe red cluster
-  "2652630065.jpg", // Bhut Jolokia (Ghost), elongated red pods
-  "2652638370.jpg", // Dragon's Breath, lush red-and-green cluster
-  "2652635860.jpg", // 7 Pot Douglah, chocolate pod for color variety
-  "2652638275.jpg", // Trinidad Scorpion Red
+  "2652640200.jpg", // Red Carolina Reaper / scorpion, on the plant
+  "2652640195.jpg", // Peach Bhut Jolokia (Ghost) pods, on the plant
+  "2652633705.jpg", // Chocolate habanero cluster, on the plant
+  "2652632550.jpg", // Black cherry tomatoes, on the vine
+  "2652640245.jpg", // Glass Gem corn, cobs
+  "2652624655.jpg", // Glass Gem corn, kernels
 ];
 
 /** A handful of strong superhot plant photos for the rotating home hero. */
