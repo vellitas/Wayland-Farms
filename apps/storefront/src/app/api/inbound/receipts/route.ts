@@ -89,6 +89,10 @@ export async function POST(req: Request) {
     if (result.kind === "ignored") {
       return Response.json({ ok: true, ignored: true, reason: "not a purchase document" });
     }
+    if (result.kind === "duplicate_skipped") {
+      // A re-forward of an order we already have; no new PO, no admin notification.
+      return Response.json({ ok: true, duplicate: true, matchedPurchaseOrderId: result.id, reference: result.matchedReference, status: result.matchedStatus, vendor: result.vendorName, note: "already captured; duplicate forward ignored" });
+    }
     const admins = (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     if (admins.length) {
       try { await sendReceiptParsed(admins, { vendorName: result.vendorName, itemCount: result.itemCount, totalCents: result.totalCents }); }

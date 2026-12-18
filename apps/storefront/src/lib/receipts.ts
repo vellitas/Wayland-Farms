@@ -157,8 +157,10 @@ async function matchProductId(description: string, products: { id: string; token
 export type IngestResult = {
   // draft = priced invoice saved for review; packing_slip_matched = slip attached to an
   // existing open PO ready to receive; packing_slip_unmatched = slip saved as a draft
-  // because no open PO was found; ignored = not a purchase document.
-  kind: "draft" | "packing_slip_matched" | "packing_slip_unmatched" | "ignored";
+  // because no open PO was found; duplicate_skipped = a re-forward of an order we already
+  // captured, annotated on the existing PO instead of duplicated; ignored = not a purchase
+  // document.
+  kind: "draft" | "packing_slip_matched" | "packing_slip_unmatched" | "duplicate_skipped" | "ignored";
   id: string;
   vendorName: string;
   itemCount: number;
@@ -212,6 +214,40 @@ async function createDraftPO(parsed: ParsedReceipt, email: InboundEmail, rawText
     });
   }
   return po!.id;
+}
+
+/**
+ * Find a non-cancelled PO that this invoice is a re-forward of, so forwarding the same
+ * order confirmation twice doesn't create a duplicate draft. Primary key is vendor +
+ * reference (order numbers are unique per vendor); when a vendor omits a reference we
+ * fall back to vendor + identical subtotal + same line count within a short window.
+ */
+async function findExistingInvoicePO(
+  parsed: ParsedReceipt,
+  subtotal: number,
+): Promise<{ id: string; status: string; reference: string | null } | null> {
+  const ref = (parsed.reference || "").trim();
+  const vendor = parsed.vendor || "";
+  if (ref && vendor) {
+    const r = (await db.execute(sql`
+      select id, status, reference from purchase_orders
+      where reference = ${ref} and vendor_name ilike ${vendor}
+        and status <> 'cancelled' and created_at > now() - interval '1 year'
+      order by created_at asc limit 1`)) as unknown as { id: string; status: string; reference: string | null }[];
+    return r[0] ?? null;
+  }
+  // No reference: only dedup on a confident vendor + exact subtotal + line-count match
+  // inside a week, so a genuine re-order of different items is never swallowed.
+  if (vendor && subtotal > 0) {
+    const r = (await db.execute(sql`
+      select id, status, reference from purchase_orders p
+      where vendor_name ilike ${vendor} and total_cents = ${subtotal}
+        and status <> 'cancelled' and created_at > now() - interval '7 days'
+        and (select count(*) from purchase_order_items i where i.purchase_order_id = p.id) = ${parsed.items.length}
+      order by created_at asc limit 1`)) as unknown as { id: string; status: string; reference: string | null }[];
+    return r[0] ?? null;
+  }
+  return null;
 }
 
 const AMAZON_ORDER_RE = /\b\d{3}-\d{7}-\d{7}\b/;
@@ -274,6 +310,17 @@ export async function ingestReceiptEmail(email: InboundEmail): Promise<IngestRes
 
   // Priced invoice -> draft PO for review.
   const subtotal = parsed.subtotalCents || parsed.items.reduce((s, i) => s + Math.max(1, i.quantity) * Math.max(0, i.unitPriceCents), 0);
+  const totalCents = subtotal + (parsed.shippingCents || 0) + (parsed.taxCents || 0);
+
+  // Dedup guard: a re-forwarded order confirmation must not create a second draft.
+  const existing = await findExistingInvoicePO(parsed, subtotal);
+  if (existing) {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const note = `Duplicate forward received ${stamp}${email.from ? ` (${email.from})` : ""}; ignored (already captured as this order).`;
+    await db.execute(sql`update purchase_orders set notes = trim(both E'\n' from coalesce(notes, '') || E'\n' || ${note}), updated_at = now() where id = ${existing.id}`);
+    return { kind: "duplicate_skipped", id: existing.id, vendorName: parsed.vendor, itemCount: parsed.items.length, totalCents, isReceipt: true, matchedReference: existing.reference ?? parsed.reference, matchedStatus: existing.status };
+  }
+
   const id = await createDraftPO(parsed, email, rawText, subtotal, null);
-  return { kind: "draft", id, vendorName: parsed.vendor, itemCount: parsed.items.length, totalCents: subtotal + (parsed.shippingCents || 0) + (parsed.taxCents || 0), isReceipt: true };
+  return { kind: "draft", id, vendorName: parsed.vendor, itemCount: parsed.items.length, totalCents, isReceipt: true };
 }
