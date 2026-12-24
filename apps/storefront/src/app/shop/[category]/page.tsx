@@ -1,15 +1,23 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import type { Product } from "@/lib/types";
 import {
+  getCategories,
   getCategoryBySlug,
   getCategoryFacets,
-  getProductsInCategory,
+  getCategoryProducts,
 } from "@/lib/catalog";
-import type { MaturityBucket, ProductQuery } from "@/lib/types";
+import { CategoryBrowser } from "@/components/category-browser";
 import { ProductCard } from "@/components/product-card";
-import { ShopFilters, SortSelect } from "@/components/shop-controls";
+import { filterAndSortProducts } from "@/lib/product-filter";
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+// Prebuild each category as static HTML; the browser applies filters/sort client-side
+// from the URL, so category pages no longer re-render server-side per filter change.
+export const revalidate = 3600;
+export async function generateStaticParams() {
+  return (await getCategories()).map((c) => ({ category: c.slug }));
+}
 
 export async function generateMetadata({
   params,
@@ -26,36 +34,43 @@ export async function generateMetadata({
   };
 }
 
-function parseQuery(sp: Record<string, string | string[] | undefined>): ProductQuery {
-  const maturity = ([] as string[])
-    .concat((sp.maturity as string | string[]) ?? [])
-    .filter(Boolean) as MaturityBucket[];
-  const heat = ([] as string[])
-    .concat((sp.heat as string | string[]) ?? [])
-    .filter(Boolean) as ProductQuery["heat"];
-  return {
-    maturity: maturity.length ? maturity : undefined,
-    heat: heat && heat.length ? heat : undefined,
-    organic: sp.organic === "1",
-    sort: (sp.sort as ProductQuery["sort"]) ?? "featured",
-  };
+// Static, SEO-complete fallback: the full product grid (unfiltered) rendered server-side.
+// This is what ships in the prerendered HTML and what crawlers/no-JS clients see; the
+// interactive CategoryBrowser replaces it on hydration. Keeps the client island's
+// useSearchParams() out of the static shell (required for prerendering).
+function CategoryShell({ name, products }: { name: string; products: Product[] }) {
+  return (
+    <>
+      <header className="mt-4 flex flex-wrap items-end justify-between gap-4 border-b border-sand pb-6">
+        <div>
+          <p className="eyebrow">The catalog</p>
+          <h1 className="mt-2 font-display text-5xl font-semibold">{name}</h1>
+          <p className="mt-2 text-sm text-stone">{products.length} varieties</p>
+        </div>
+      </header>
+      <div className="mt-8 grid gap-10 lg:grid-cols-[220px_1fr]">
+        <div aria-hidden />
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+          {filterAndSortProducts(products, {}).map((p) => (
+            <ProductCard key={p.id} product={p} />
+          ))}
+        </div>
+      </div>
+    </>
+  );
 }
 
 export default async function CategoryPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ category: string }>;
-  searchParams: SearchParams;
 }) {
   const { category } = await params;
-  const sp = await searchParams;
   const cat = await getCategoryBySlug(category);
   if (!cat) notFound();
 
-  const query = parseQuery(sp);
   const [products, facets] = await Promise.all([
-    getProductsInCategory(cat.id, query),
+    getCategoryProducts(cat.id),
     getCategoryFacets(cat.id),
   ]);
 
@@ -67,32 +82,9 @@ export default async function CategoryPage({
         <span className="text-ink">{cat.name}</span>
       </nav>
 
-      <header className="mt-4 flex flex-wrap items-end justify-between gap-4 border-b border-sand pb-6">
-        <div>
-          <p className="eyebrow">The catalog</p>
-          <h1 className="mt-2 font-display text-5xl font-semibold">{cat.name}</h1>
-          <p className="mt-2 text-sm text-stone">{products.length} varieties</p>
-        </div>
-        <SortSelect />
-      </header>
-
-      <div className="mt-8 grid gap-10 lg:grid-cols-[220px_1fr]">
-        <ShopFilters maturity={facets.maturity} organicCount={facets.organicCount} heat={facets.heat} />
-
-        <section>
-          {products.length === 0 ? (
-            <p className="rounded-card border border-sand bg-white p-10 text-center text-stone">
-              No varieties match these filters.
-            </p>
-          ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
-              {products.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+      <Suspense fallback={<CategoryShell name={cat.name} products={products} />}>
+        <CategoryBrowser categoryName={cat.name} products={products} facets={facets} />
+      </Suspense>
     </div>
   );
 }

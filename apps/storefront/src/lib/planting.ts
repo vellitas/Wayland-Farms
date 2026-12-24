@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { db, sql } from "@wayland/db";
 import { resolveCropGuide, type CropGuide } from "./crop-guides";
 import { canonicalCropName, cropPrefix } from "./naming";
@@ -42,7 +43,8 @@ function primaryCategory(names: string[]): string | null {
 
 const titleize = (s: string) => s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
-export async function getPlantingInfo(slug: string): Promise<PlantingInfo | null> {
+// cache(): the plant page resolves the slug in both generateMetadata and the body.
+export const getPlantingInfo = cache(async (slug: string): Promise<PlantingInfo | null> => {
   const rows = (await db.execute(sql`
     select p.name, p.slug, p.sku, p.latin_name, p.organic,
       p.days_to_maturity, p.sun::text sun, p.spacing_inches, p.planting_depth_inches,
@@ -73,7 +75,7 @@ export async function getPlantingInfo(slug: string): Promise<PlantingInfo | null
     cropName: guide?.crop ?? primary ?? "this variety",
     guide,
   };
-}
+});
 
 export type LabelProduct = {
   slug: string;

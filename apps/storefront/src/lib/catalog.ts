@@ -5,10 +5,14 @@
  * backing store lives entirely behind them. (Previously read the Ecwid snapshot
  * JSON; now queries the database the catalog was migrated into.)
  */
+import { cache } from "react";
 import { and, asc, db, eq, ilike, or, schema, sql } from "@wayland/db";
-import type { Category, HeatInfo, HeatLevel, MaturityBucket, NavGroup, Product, ProductQuery } from "./types";
+import type { Category, HeatInfo, HeatLevel, NavGroup, Product, ProductQuery } from "./types";
 import { HEAT_LEVELS } from "./types";
+import { MATURITY_BUCKETS, maturityBucket, filterAndSortProducts } from "./product-filter";
 import { toParcelOunces } from "./shipping";
+
+export { MATURITY_BUCKETS, maturityBucket };
 
 const { products, categories, productCategories } = schema;
 
@@ -56,18 +60,8 @@ const withRelations = {
   categories: { columns: { categoryId: true } },
 } as const;
 
-// ---- maturity buckets (bucketed, not a slider, mobile-friendly per research) ----
-
-export const MATURITY_BUCKETS: { key: MaturityBucket; label: string; test: (d: number) => boolean }[] = [
-  { key: "early", label: "Early (under 65 days)", test: (d) => d < 65 },
-  { key: "mid", label: "Mid (65–84 days)", test: (d) => d >= 65 && d < 85 },
-  { key: "late", label: "Late (85+ days)", test: (d) => d >= 85 },
-];
-
-function maturityBucket(d: number | null): MaturityBucket | null {
-  if (d == null) return null;
-  return MATURITY_BUCKETS.find((b) => b.test(d))?.key ?? null;
-}
+// Maturity buckets + filter/sort now live in ./product-filter (client-safe, shared
+// with the category browser); re-exported above for existing callers.
 
 // ---- categories -----------------------------------------------------------
 
@@ -131,12 +125,13 @@ export async function getNavGroups(): Promise<NavGroup[]> {
     .filter((g) => g.items.length > 0);
 }
 
-export async function getCategoryBySlug(slug: string): Promise<Category | undefined> {
+// cache(): the page body and generateMetadata both resolve the same slug, so share one query per request.
+export const getCategoryBySlug = cache(async (slug: string): Promise<Category | undefined> => {
   const c = await db.query.categories.findFirst({ where: eq(categories.slug, slug) });
   if (!c) return undefined;
   const counts = await categoryCounts();
   return { id: c.id, name: c.name, slug: c.slug, parentId: c.parentId, productCount: counts.get(c.id) ?? 0 };
-}
+});
 
 /** Featured crop tiles for the homepage, biggest top-level categories first. */
 export async function getFeaturedCategories(limit = 8): Promise<Category[]> {
@@ -191,13 +186,14 @@ export async function getFeaturedCategoryTiles(
 
 // ---- products -------------------------------------------------------------
 
-export async function getProductBySlug(slug: string): Promise<Product | undefined> {
+// cache(): product pages call this in both generateMetadata and the body; dedupe to one query.
+export const getProductBySlug = cache(async (slug: string): Promise<Product | undefined> => {
   const p = await db.query.products.findFirst({
     where: and(eq(products.slug, slug), eq(products.enabled, true)),
     with: withRelations,
   });
   return p ? toProduct(p as ProductRow) : undefined;
-}
+});
 
 /** Component varieties of a bundle product (empty if it isn't a bundle). */
 export async function getBundleComponents(productId: string): Promise<{ name: string; slug: string }[]> {
@@ -210,45 +206,29 @@ export async function getBundleComponents(productId: string): Promise<{ name: st
   return rows.map((r) => ({ name: r.name, slug: r.slug }));
 }
 
-export async function getProductsInCategory(
-  categoryId: string,
-  query: ProductQuery = {},
-): Promise<Product[]> {
+// The full enabled product list for a category (unfiltered). cache() means the page
+// body and getCategoryFacets share ONE DB fetch per request instead of two.
+export const getCategoryProducts = cache(async (categoryId: string): Promise<Product[]> => {
   const links = await db.query.productCategories.findMany({
     where: eq(productCategories.categoryId, categoryId),
     with: { product: { with: withRelations } },
   });
-  let items = links
+  return links
     .map((l) => l.product)
     .filter((p): p is NonNullable<typeof p> => !!p && p.enabled)
     .map((p) => toProduct(p as ProductRow));
+});
 
-  if (query.organic) items = items.filter((p) => p.organic);
-  if (query.heat?.length) items = items.filter((p) => p.heat != null && query.heat!.includes(p.heat.level));
-  if (query.maturity?.length) {
-    items = items.filter((p) => {
-      const b = maturityBucket(p.daysToMaturity);
-      return b != null && query.maturity!.includes(b);
-    });
-  }
-
-  switch (query.sort) {
-    case "price-asc":
-      return items.sort((a, b) => a.priceCents - b.priceCents);
-    case "price-desc":
-      return items.sort((a, b) => b.priceCents - a.priceCents);
-    case "name":
-      return items.sort((a, b) => a.name.localeCompare(b.name));
-    case "maturity":
-      return items.sort((a, b) => (a.daysToMaturity ?? 9999) - (b.daysToMaturity ?? 9999));
-    default:
-      return items.sort((a, b) => Number(b.inStock) - Number(a.inStock));
-  }
+export async function getProductsInCategory(
+  categoryId: string,
+  query: ProductQuery = {},
+): Promise<Product[]> {
+  return filterAndSortProducts(await getCategoryProducts(categoryId), query);
 }
 
 /** Facet counts for a category, computed from its products. */
 export async function getCategoryFacets(categoryId: string) {
-  const items = await getProductsInCategory(categoryId);
+  const items = await getCategoryProducts(categoryId);
   // Only serializable fields, this crosses into a client component.
   const maturity = MATURITY_BUCKETS.map((b) => ({
     key: b.key,

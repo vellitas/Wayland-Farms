@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import {
+  getAllProductSlugs,
   getBundleComponents,
   getCategories,
   getProductBySlug,
@@ -16,6 +17,13 @@ import { ProductCard } from "@/components/product-card";
 import { AddToCart } from "@/components/add-to-cart";
 import { SaveButton } from "@/components/save-button";
 import { BotanicalRule } from "@/components/botanical";
+
+// Prebuild every product page as static HTML (served from the CDN, ~0 function CPU),
+// revalidating hourly so price/stock edits still flow through.
+export const revalidate = 3600;
+export async function generateStaticParams() {
+  return (await getAllProductSlugs()).map(({ slug }) => ({ slug }));
+}
 
 export async function generateMetadata({
   params,

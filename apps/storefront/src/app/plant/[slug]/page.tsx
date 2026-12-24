@@ -2,9 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getPlantingInfo } from "@/lib/planting";
+import { getAllProductSlugs } from "@/lib/catalog";
 import { SITE_URL, SUPPORT_EMAIL } from "@/lib/site";
 
-export const dynamic = "force-dynamic";
+// Static QR landing pages (plant slug == product slug): prebuild + revalidate hourly
+// instead of rendering on every scan.
+export const revalidate = 3600;
+export async function generateStaticParams() {
+  return (await getAllProductSlugs()).map(({ slug }) => ({ slug }));
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
