@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, eq, sql, schema } from "@wayland/db";
 import { formatPrice, itemTitle } from "@/lib/format";
-import { parseTracking } from "@/lib/tracking";
 import { logAudit } from "@/lib/audit";
 import { orderDisplay } from "@/lib/order-number";
 import { FulfillmentForm } from "./fulfillment-form";
@@ -49,19 +48,6 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           </Link>
         </div>
       </div>
-
-      {order.trackingNumber && (
-        <p className="mt-2 text-sm text-stone">
-          Tracking:{" "}
-          {parseTracking(order.trackingNumber).map((t, i) => (
-            <span key={t.number}>
-              {i > 0 ? ", " : ""}
-              <a href={t.url} target="_blank" rel="noopener noreferrer" className="font-medium text-moss hover:underline">{t.carrier}: {t.number}</a>
-            </span>
-          ))}
-          {order.shippingMethod ? ` · ${order.shippingMethod}` : ""}
-        </p>
-      )}
 
       <div className="mt-6 grid gap-6 md:grid-cols-[1.4fr_1fr]">
         {/* Items + totals */}
@@ -113,14 +99,13 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             labelService={order.shippingLabelService}
             customerMethod={order.shippingMethod}
             paidCents={order.shippingCents}
+            shipped={order.fulfillmentStatus === "shipped"}
           />
           <FulfillmentForm
             orderId={order.id}
             initial={{
               fulfillmentStatus: order.fulfillmentStatus,
               paymentStatus: order.paymentStatus,
-              trackingNumber: order.trackingNumber ?? "",
-              shippingMethod: order.shippingMethod ?? "",
               staffNote: order.staffNote ?? "",
             }}
           />

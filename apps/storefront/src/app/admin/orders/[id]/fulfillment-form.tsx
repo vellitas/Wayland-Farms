@@ -8,8 +8,6 @@ import { updateOrder } from "../../actions";
 type Initial = {
   fulfillmentStatus: string;
   paymentStatus: string;
-  trackingNumber: string;
-  shippingMethod: string;
   staffNote: string;
 };
 
@@ -53,15 +51,7 @@ export function FulfillmentForm({ orderId, initial }: { orderId: string; initial
           </select>
         </label>
 
-        <label className="block">
-          <span className={labelCls}>Tracking number</span>
-          <input {...field("trackingNumber")} placeholder="e.g. 9400 1000…" className={`${input} mt-1`} />
-        </label>
-
-        <label className="block">
-          <span className={labelCls}>Shipping method</span>
-          <input {...field("shippingMethod")} placeholder="USPS Ground Advantage" className={`${input} mt-1`} />
-        </label>
+        <p className="text-xs text-stone">Tracking and shipping method are managed in the Shipping panel.</p>
 
         <label className="block">
           <span className={labelCls}>Payment status</span>

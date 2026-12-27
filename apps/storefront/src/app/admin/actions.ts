@@ -85,8 +85,6 @@ export async function updateOrder(
   data: {
     fulfillmentStatus: string;
     paymentStatus: string;
-    trackingNumber: string;
-    shippingMethod: string;
     staffNote: string;
   },
 ) {
@@ -96,13 +94,13 @@ export async function updateOrder(
     where: eq(schema.orders.id, orderId),
     columns: { fulfillmentStatus: true },
   });
+  // Tracking + shipping method are owned by the Shipping panel (saveShipment), so this
+  // only touches status, payment, and the staff note, no duplicate tracking fields.
   await db
     .update(schema.orders)
     .set({
       fulfillmentStatus: data.fulfillmentStatus as FulfillmentStatus,
       paymentStatus: data.paymentStatus as PaymentStatus,
-      trackingNumber: data.trackingNumber.trim() || null,
-      shippingMethod: data.shippingMethod.trim() || null,
       staffNote: data.staffNote.trim() || null,
       updatedAt: new Date(),
     })
@@ -114,6 +112,40 @@ export async function updateOrder(
   if (prev?.fulfillmentStatus !== "shipped" && data.fulfillmentStatus === "shipped") {
     await emailShipped(orderId);
   }
+}
+
+/**
+ * Record a shipment entered by hand (an order shipped outside our label flow, e.g. an
+ * Amazon order, or a correction). Single home for tracking + method so the UI doesn't
+ * duplicate them. Marks the order shipped (and emails the customer) on first ship.
+ */
+export async function saveShipment(
+  orderId: string,
+  data: { trackingNumber: string; shippingMethod: string; markShipped: boolean },
+): Promise<{ ok: boolean; error?: string }> {
+  await requireAdmin();
+  await logAudit("save_shipment", { target: orderId });
+  const prev = await db.query.orders.findFirst({
+    where: eq(schema.orders.id, orderId),
+    columns: { fulfillmentStatus: true },
+  });
+  const shipped = data.markShipped || prev?.fulfillmentStatus === "shipped";
+  await db
+    .update(schema.orders)
+    .set({
+      trackingNumber: data.trackingNumber.trim() || null,
+      shippingMethod: data.shippingMethod.trim() || null,
+      ...(data.markShipped ? { fulfillmentStatus: "shipped" as FulfillmentStatus } : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.orders.id, orderId));
+  revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/admin/orders");
+  if (data.markShipped && prev?.fulfillmentStatus !== "shipped") {
+    try { await emailShipped(orderId); } catch { /* notification is best-effort */ }
+  }
+  void shipped;
+  return { ok: true };
 }
 
 /** Move packets from local stock to Amazon FBA (a physical shipment to Amazon).
