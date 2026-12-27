@@ -195,6 +195,15 @@ export const getProductBySlug = cache(async (slug: string): Promise<Product | un
   return p ? toProduct(p as ProductRow) : undefined;
 });
 
+/** The published Grower's Guide for a product, if one exists (for the cross-link). */
+export async function getGuideForProduct(productId: string): Promise<{ slug: string; title: string } | null> {
+  const rows = (await db.execute(sql`
+    select slug, title from journal_posts
+    where product_id = ${productId} and status = 'published'
+    order by published_at desc nulls last limit 1`)) as unknown as { slug: string; title: string }[];
+  return rows[0] ?? null;
+}
+
 /** Component varieties of a bundle product (empty if it isn't a bundle). */
 export async function getBundleComponents(productId: string): Promise<{ name: string; slug: string }[]> {
   const rows = (await db.execute(sql`

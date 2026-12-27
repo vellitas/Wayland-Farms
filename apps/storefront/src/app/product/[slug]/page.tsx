@@ -6,6 +6,7 @@ import {
   getAllProductSlugs,
   getBundleComponents,
   getCategories,
+  getGuideForProduct,
   getProductBySlug,
   getProductsInCategory,
 } from "@/lib/catalog";
@@ -60,6 +61,7 @@ export default async function ProductPage({
   if (!product) notFound();
 
   const bundleItems = await getBundleComponents(product.id);
+  const varietyGuide = await getGuideForProduct(product.id);
   const categories = await getCategories();
   const primaryCat = categories.find((c) => product.categoryIds.includes(c.id));
   const related = primaryCat
@@ -246,6 +248,22 @@ export default async function ProductPage({
           <p className="eyebrow">Grower's notes</p>
           <h2 className="mt-2 font-display text-3xl font-semibold">About {product.name}</h2>
           <div className="prose mt-5" dangerouslySetInnerHTML={{ __html: product.description }} />
+        </section>
+      )}
+
+      {/* Variety Grower's Guide cross-link (authoritative long-form, promotes depth) */}
+      {varietyGuide && (
+        <section className="mt-16 rounded-card border border-moss/30 bg-moss/5 p-6 md:p-8">
+          <p className="eyebrow text-moss-600">In the Journal</p>
+          <h2 className="mt-2 font-display text-2xl font-semibold text-forest">
+            <Link href={`/journal/${varietyGuide.slug}`} className="hover:text-moss">{varietyGuide.title}</Link>
+          </h2>
+          <p className="mt-2 text-ink/80">
+            A complete grower's guide to this variety: origin, flavor and kitchen uses, and how to grow it well from seed.
+          </p>
+          <Link href={`/journal/${varietyGuide.slug}`} className="mt-3 inline-block text-sm font-medium text-moss hover:underline">
+            Read the guide →
+          </Link>
         </section>
       )}
 

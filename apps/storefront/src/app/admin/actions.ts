@@ -15,6 +15,9 @@ import { createDiscount, setDiscountActive, type CreateDiscountInput } from "@/l
 import { generateSeoFor } from "@/lib/seo";
 import { generateEnrichment, type Enrichment } from "@/lib/enrich";
 import { generateJournalPost, type GeneratedPost } from "@/lib/journal-ai";
+import { generateVarietyGuide, type GeneratedGuide } from "@/lib/variety-guide-ai";
+import { getProductBySlug } from "@/lib/catalog";
+import { HEAT_LEVELS } from "@/lib/types";
 import { parsePack } from "@/lib/sourcing-math";
 import { extractOfferings } from "@/lib/sourcing-import";
 import { orderDisplay } from "@/lib/order-number";
@@ -597,6 +600,7 @@ export type JournalInput = {
   bodyHtml: string;
   faqs: { q: string; a: string }[];
   readingMinutes: number;
+  productId?: string | null; // set for variety Grower's Guides (product <-> guide cross-link)
 };
 
 /** Draft a full post with Claude from a topic. Review before saving. */
@@ -604,6 +608,53 @@ export async function generateJournalDraft(topic: string): Promise<GeneratedPost
   await requireAdmin();
   if (!topic.trim()) throw new Error("Enter a topic to write about.");
   return generateJournalPost(topic);
+}
+
+/** Products a Grower's Guide can be written for (enabled seeds), name + slug for a picker. */
+export async function listGuideableProducts(): Promise<{ id: string; name: string; slug: string }[]> {
+  await requireAdmin();
+  const rows = (await db.execute(sql`
+    select id, name, slug from products
+    where enabled = true and kind = 'seed' and sku not like 'BUNDLE-%'
+    order by name`)) as unknown as { id: string; name: string; slug: string }[];
+  return rows;
+}
+
+/**
+ * Draft a variety Grower's Guide with Claude, grounded in the product's real catalog
+ * data (so it cannot invent variety facts and links to the listing). Optional grower
+ * notes are woven in as first-hand farm experience. Review before saving.
+ */
+export async function generateVarietyGuideDraft(
+  productId: string,
+  growerNotes?: string,
+): Promise<GeneratedGuide & { productId: string }> {
+  await requireAdmin();
+  const row = (await db.execute(sql`
+    select name, slug, latin_name, days_to_maturity, organic, description, short_description
+    from products where id = ${productId} and enabled = true`)) as unknown as {
+      name: string; slug: string; latin_name: string | null; days_to_maturity: number | null;
+      organic: boolean; description: string | null; short_description: string | null;
+    }[];
+  const p = row[0];
+  if (!p) throw new Error("Product not found.");
+  // Reuse the catalog loader for computed heat (Scoville) + category context.
+  const full = await getProductBySlug(p.slug);
+  const heatLabel = full?.heat ? HEAT_LEVELS.find((h) => h.key === full.heat!.level)?.label ?? null : null;
+  const guide = await generateVarietyGuide({
+    name: p.name,
+    productUrl: `/product/${p.slug}`,
+    latinName: p.latin_name,
+    daysToMaturity: p.days_to_maturity,
+    shuLow: full?.heat?.shuLow ?? null,
+    shuHigh: full?.heat?.shuHigh ?? null,
+    heatLabel,
+    organic: p.organic,
+    seedsPerPacket: full?.seedCount ?? null,
+    description: p.short_description || p.description,
+    growerNotes: growerNotes?.trim() || null,
+  });
+  return { ...guide, productId };
 }
 
 /** Make a slug unique against existing journal_posts rows. */
@@ -633,6 +684,9 @@ export async function saveJournalPost(input: JournalInput): Promise<{ id: string
     faqs: (input.faqs ?? []).filter((f) => f.q.trim() && f.a.trim()),
     readingMinutes: Math.max(3, Math.round(input.readingMinutes) || 5),
     updatedAt: new Date(),
+    // Only touch product_id when the caller supplies it, so editing a generic post
+    // never wipes a guide's link and a guide keeps its link across edits.
+    ...(input.productId !== undefined ? { productId: input.productId } : {}),
   };
   let id = input.id;
   if (id) {
@@ -652,7 +706,7 @@ export async function setJournalPublished(id: string, publish: boolean): Promise
   await requireAdmin();
   const post = await db.query.journalPosts.findFirst({
     where: eq(schema.journalPosts.id, id),
-    columns: { slug: true, publishedAt: true },
+    columns: { slug: true, publishedAt: true, productId: true },
   });
   if (!post) throw new Error("Post not found.");
   await db
@@ -667,6 +721,12 @@ export async function setJournalPublished(id: string, publish: boolean): Promise
   revalidatePath("/admin/journal");
   revalidatePath("/journal");
   revalidatePath(`/journal/${post.slug}`);
+  // If this is a variety guide, refresh its linked (statically-rendered) product page
+  // so the cross-link appears/disappears right away.
+  if (post.productId) {
+    const prod = (await db.execute(sql`select slug from products where id = ${post.productId}`)) as unknown as { slug: string }[];
+    if (prod[0]) revalidatePath(`/product/${prod[0].slug}`);
+  }
 }
 
 /**

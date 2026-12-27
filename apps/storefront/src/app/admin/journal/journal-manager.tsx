@@ -4,6 +4,8 @@ import { useState, useTransition, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   generateJournalDraft,
+  generateVarietyGuideDraft,
+  listGuideableProducts,
   saveJournalPost,
   setJournalPublished,
   scheduleJournalPost,
@@ -26,7 +28,7 @@ export type AdminPost = {
   updatedAt: string;
 };
 
-type Editor = JournalInput & { id?: string };
+type Editor = JournalInput & { id?: string; reviewFlags?: string[] };
 
 const EMPTY: Editor = { title: "", slug: "", dek: "", category: "Growing", bodyHtml: "", faqs: [], readingMinutes: 5 };
 
@@ -41,6 +43,12 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const working = pending || busy !== null;
+
+  // Grower's Guide generator: pick a product, optionally add first-hand notes.
+  const [products, setProducts] = useState<{ id: string; name: string; slug: string }[]>([]);
+  const [guideProductId, setGuideProductId] = useState("");
+  const [guideNotes, setGuideNotes] = useState("");
+  useEffect(() => { listGuideableProducts().then(setProducts).catch(() => {}); }, []);
 
   // Scroll the editor into view when it opens (not on every keystroke), so clicking
   // Edit on a post lower in the list gives clear feedback instead of silently opening above.
@@ -59,6 +67,26 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
         const p = await generateJournalDraft(topic);
         setEditor({ ...p });
         setTopic("");
+        openEditor();
+      } catch (e) {
+        setErr((e as Error).message);
+      } finally {
+        setBusy(null);
+      }
+    });
+
+  const generateGuide = () =>
+    start(async () => {
+      setErr(null);
+      setBusy("guide");
+      try {
+        const g = await generateVarietyGuideDraft(guideProductId, guideNotes);
+        setEditor({
+          title: g.title, slug: g.slug, dek: g.dek, category: g.category,
+          bodyHtml: g.bodyHtml, faqs: g.faqs, readingMinutes: g.readingMinutes,
+          productId: g.productId, reviewFlags: g.reviewFlags,
+        });
+        setGuideNotes("");
         openEditor();
       } catch (e) {
         setErr((e as Error).message);
@@ -171,6 +199,45 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
         {err && <p className="mt-3 text-sm text-clay">{err}</p>}
       </section>
 
+      {/* Grower's Guide generator, grounded in a product's real data + first-hand notes */}
+      <section className="rounded-xl border border-clay/30 bg-parchment p-5">
+        <h2 className="font-medium text-forest">Write a Grower's Guide for a variety</h2>
+        <p className="mt-1 text-sm text-stone">
+          Pick a variety you stock. Claude drafts an authoritative guide grounded in its real data
+          (heat, days to maturity, Latin name) and links it to the listing. Add your own first-hand
+          growing notes to make it genuinely ours, that is what answer engines cite.
+        </p>
+        <div className="mt-3 space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <select
+              value={guideProductId}
+              onChange={(e) => setGuideProductId(e.target.value)}
+              className={`${input} flex-1 min-w-[16rem]`}
+            >
+              <option value="">Select a variety…</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+            <button
+              onClick={generateGuide}
+              disabled={working || !guideProductId}
+              className="rounded-full bg-clay px-5 py-2 text-sm font-medium text-cream transition hover:bg-clay/90 disabled:opacity-50"
+            >
+              {busy === "guide" ? "Writing…" : "Generate guide"}
+            </button>
+          </div>
+          <textarea
+            value={guideNotes}
+            onChange={(e) => setGuideNotes(e.target.value)}
+            placeholder="Optional but powerful: your first-hand notes. e.g. In our Loxahatchee trials this set fruit in ~100 days, germinates slowly (3+ weeks), best started indoors in January. Fruity, apricot-like flavor, great in ceviche."
+            rows={3}
+            className={input}
+          />
+        </div>
+        {err && <p className="mt-3 text-sm text-clay">{err}</p>}
+      </section>
+
       {/* Editor */}
       {editor && (
         <section ref={editorRef} className="scroll-mt-4 rounded-xl border-2 border-moss/40 bg-white p-5 ring-4 ring-moss/10">
@@ -178,6 +245,14 @@ export function JournalManager({ initialPosts }: { initialPosts: AdminPost[] }) 
             <h2 className="font-medium text-forest">{editor.id ? "Edit post" : "Review draft"}</h2>
             <button onClick={() => setEditor(null)} className="text-sm text-stone hover:text-ink">Close</button>
           </div>
+          {editor.reviewFlags && editor.reviewFlags.length > 0 && (
+            <div className="mb-4 rounded-lg border border-ochre/50 bg-ochre/10 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-ochre">Verify before publishing</p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-ink/80">
+                {editor.reviewFlags.map((f, i) => <li key={i}>{f}</li>)}
+              </ul>
+            </div>
+          )}
           <div className="space-y-4">
             <div>
               <label className={lbl}>Title</label>

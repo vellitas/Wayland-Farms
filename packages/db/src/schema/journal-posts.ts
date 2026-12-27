@@ -14,6 +14,9 @@ export const journalPosts = pgTable("journal_posts", {
   dek: text("dek").notNull(),
   category: text("category").notNull().default("Growing"),
   bodyHtml: text("body_html").notNull(),
+  // When set, this post is a variety Grower's Guide for a product; powers the
+  // product <-> guide cross-link that promotes the listing.
+  productId: uuid("product_id"),
   faqs: jsonb("faqs").$type<{ q: string; a: string }[]>().notNull().default([]),
   readingMinutes: integer("reading_minutes").notNull().default(5),
   status: text("status").notNull().default("draft"), // draft | scheduled | published
