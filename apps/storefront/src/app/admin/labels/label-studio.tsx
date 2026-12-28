@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { LabelProduct } from "@/lib/planting";
 import { SHIPPER_LINE } from "@/lib/site";
 
@@ -56,6 +57,8 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
   const [year, setYear] = useState(new Date().getFullYear());
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const printRef = useRef<HTMLImageElement>(null);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   const selected = useMemo(() => products.find((p) => p.slug === slug) ?? null, [products, slug]);
 
@@ -150,7 +153,15 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
       if (amazon) bits.push("New");
       ctx.font = "20px Georgia, serif";
       ctx.fillText(bits.join(" · "), leftX, y);
-      y += 28;
+      y += 30;
+
+      // Website on the customer-facing retail/weight labels (not the lean FBA barcode
+      // label). Fills the dead vertical space and gives a destination without the QR.
+      if (!amazon) {
+        ctx.font = "bold 23px Georgia, serif";
+        ctx.fillText("waylandfarms.com", leftX, y);
+        y += 30;
+      }
 
       // The FBA scan label stays lean (barcode + FNSKU + title + facts incl. condition).
       // The retail/FBM label carries the full Federal Seed Act block: germ-when-required,
@@ -299,20 +310,25 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
               </button>
             </div>
             <p className="mt-2 text-xs text-stone">
-              In the print dialog pick the QL-820NWB and the DK-1209 (29mm × 62mm) label. For a batch, download the PNG and run it through brother_ql over USB.
+              The print job is a single DK-1209 label (one page). To print a batch, set <strong>Copies</strong>
+              {" "}in the dialog (e.g. 250) and pick the QL-820NWB with the DK-1209 (29mm × 62mm) label. For USB
+              batches, download the PNG and run it through brother_ql.
             </p>
           </>
         )}
       </div>
 
-      {/* Print-only target: exact DK-1209 page holding the label bitmap. */}
-      <img ref={printRef} id="label-print" alt="" />
+      {/* Print target: portaled to <body> so it is a direct child. The print CSS hides
+          every other body child, collapsing the job to exactly one 62x29mm page (so a
+          "Copies: N" prints N labels, not an N-times-taller document). */}
+      {mounted && createPortal(<img ref={printRef} id="label-print" alt="" />, document.body)}
       <style>{`
         #label-print { display: none; }
         @media print {
           @page { size: 62mm 29mm; margin: 0; }
-          body * { visibility: hidden; }
-          #label-print { display: block; visibility: visible; position: fixed; top: 0; left: 0; width: 62mm; height: 29mm; }
+          html, body { margin: 0 !important; padding: 0 !important; }
+          body > *:not(#label-print) { display: none !important; }
+          #label-print { display: block !important; width: 62mm; height: 29mm; }
         }
       `}</style>
     </div>
