@@ -83,6 +83,9 @@ export type LabelProduct = {
   name: string;
   canonicalName: string;
   organic: boolean;
+  // "seeds" = labeled by seed count; "weight" = a food/consumable (honey, chile powder)
+  // labeled by net weight in oz/g, not seeds, and without the planting QR or seed-act block.
+  measure: "seeds" | "weight";
   seedCount: number | null;
   // From the most recent seed lot. On <=1 lb standard-meeting veg packets these are
   // optional and omitted from the label; they print only when belowStandard or overPound.
@@ -114,8 +117,12 @@ export async function getLabelProducts(): Promise<LabelProduct[]> {
     }[];
   return rows.map((r) => {
     const germPct = r.germ_pct != null ? Number(r.germ_pct) : null;
+    // Honey (category) and chile powders (POW. SKU) are sold by net weight, not seed count.
+    const measure: "seeds" | "weight" =
+      (r.cat_names ?? []).includes("Honey") || r.sku.startsWith("POW.") ? "weight" : "seeds";
     return {
       slug: r.slug, sku: r.sku, name: r.name, organic: r.organic,
+      measure,
       seedCount: r.seed_count != null ? Number(r.seed_count) : null,
       germPct,
       germDate: r.germ_date ?? null,

@@ -13,6 +13,12 @@ const BRAND = "WAYLAND CHILES";
 
 type Mode = "fbm" | "amazon";
 
+/** Net-contents line for weight-based items, with the FDA dual US + metric declaration. */
+function netContents(value: number, unit: "oz" | "g"): string {
+  if (unit === "oz") return `Net wt ${value} oz (${Math.round(value * 28.3495)} g)`;
+  return `Net wt ${value} g (${(value / 28.3495).toFixed(1)} oz)`;
+}
+
 /** Lay a title into at most two lines, shrinking the font until it fits. */
 function layoutTitle(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxPx: number, minPx: number) {
   for (let px = maxPx; px >= minPx; px--) {
@@ -44,6 +50,8 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
   const [fnsku, setFnsku] = useState("");
   const [name, setName] = useState("");
   const [seeds, setSeeds] = useState(10);
+  const [netWeight, setNetWeight] = useState(16); // for weight-based items (honey, powder)
+  const [weightUnit, setWeightUnit] = useState<"oz" | "g">("oz");
   const [origin, setOrigin] = useState("Product of USA");
   const [year, setYear] = useState(new Date().getFullYear());
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -62,6 +70,11 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
     setSlug(p.slug);
     setName(p.canonicalName);
     setSeeds(p.seedCount && p.seedCount > 0 ? p.seedCount : 10);
+    if (p.measure === "weight") {
+      // Honey ships in 16 oz jars; powders in smaller amounts. Starting points, editable.
+      setNetWeight(p.sku.startsWith("POW.") ? 2 : 16);
+      setWeightUnit("oz");
+    }
   }
 
   const plantUrl = selected ? `${siteUrl}/plant/${selected.slug}` : "";
@@ -84,12 +97,14 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
       ctx.textBaseline = "alphabetic";
 
       const amazon = mode === "amazon";
+      const isWeight = selected.measure === "weight";
       const leftX = 30;
-      // FBM shows a planting QR on the right; FBA (amazon) drops it and uses full width.
+      // FBM seed labels show a planting QR on the right; FBA and weight-based food items
+      // (honey, powder) drop it and use the full label width.
       const qrSize = 150;
       const qrX = W - qrSize - 24;
       const qrY = Math.round((H - qrSize) / 2) + 6;
-      const maxTextW = amazon ? W - leftX - 24 : qrX - 20 - leftX;
+      const maxTextW = amazon || isWeight ? W - leftX - 24 : qrX - 20 - leftX;
 
       // Amazon/FBA: Code 128 FNSKU barcode across the top, as large as the label allows.
       let topY = 28;
@@ -127,8 +142,8 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
       lines.forEach((ln, i) => ctx.fillText(ln, leftX, titleTop + px + i * (px + 4)));
       let y = titleTop + px + (lines.length - 1) * (px + 4) + 30;
 
-      // Facts line.
-      const bits = [`${seeds} seeds`];
+      // Facts line. Seeds show a count; honey/powder show net weight (dual US + metric).
+      const bits = [isWeight ? netContents(netWeight, weightUnit) : `${seeds} seeds`];
       if (origin.trim()) bits.push(origin.trim());
       bits.push(`Packed for ${year}`);
       if (selected.organic) bits.push("Organic");
@@ -141,37 +156,42 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
       // The retail/FBM label carries the full Federal Seed Act block: germ-when-required,
       // shipper identification, and the planting QR.
       if (!amazon) {
-        // Germ % and test date are omitted on <=1 lb standard-meeting veg packets per the
-        // Federal Seed Act; they print only when the lot is below standard or the unit >1 lb.
-        const showGerm = selected.germPct != null && (selected.belowStandard || selected.overPound);
-        if (showGerm) {
-          if (selected.belowStandard) {
-            ctx.font = "bold 34px Georgia, serif"; // >= 8 pt at 300 dpi, conspicuous per 7 CFR 201.31
-            ctx.fillText("BELOW STANDARD", leftX, y);
-            y += 34;
+        // Seed-specific: Federal Seed Act germ block (only when below standard or >1 lb)
+        // and the planting QR. Weight-based food items (honey, powder) carry neither.
+        if (!isWeight) {
+          const showGerm = selected.germPct != null && (selected.belowStandard || selected.overPound);
+          if (showGerm) {
+            if (selected.belowStandard) {
+              ctx.font = "bold 34px Georgia, serif"; // >= 8 pt at 300 dpi, conspicuous per 7 CFR 201.31
+              ctx.fillText("BELOW STANDARD", leftX, y);
+              y += 34;
+            }
+            ctx.font = "18px Georgia, serif";
+            ctx.fillText(`Germ ${selected.germPct}%${selected.germDate ? ` · Tested ${selected.germDate}` : ""}`, leftX, y);
           }
-          ctx.font = "18px Georgia, serif";
-          ctx.fillText(`Germ ${selected.germPct}%${selected.germDate ? ` · Tested ${selected.germDate}` : ""}`, leftX, y);
         }
 
-        // Shipper identification (required on the interstate retail packet) + lot (NY etc.).
+        // Producer identification, pinned to the bottom. Required on the seed packet
+        // (Federal Seed Act) and on the food jar (FDA). Lot is seed-only.
         ctx.font = "15px sans-serif";
         ctx.fillStyle = "#555555";
-        ctx.fillText(`${SHIPPER_LINE}${selected.lot ? ` · Lot ${selected.lot}` : ""}`, leftX, H - 18);
+        ctx.fillText(`${SHIPPER_LINE}${!isWeight && selected.lot ? ` · Lot ${selected.lot}` : ""}`, leftX, H - 18);
         ctx.fillStyle = "#000000";
 
-        // Planting QR.
-        const qc = document.createElement("canvas");
-        await QRCode.toCanvas(qc, plantUrl, { margin: 1, width: qrSize * 2, errorCorrectionLevel: "M" });
-        if (cancelled) return;
-        ctx.drawImage(qc, qrX, qrY, qrSize, qrSize);
+        // Planting QR, seeds only (a honey jar has nothing to plant).
+        if (!isWeight) {
+          const qc = document.createElement("canvas");
+          await QRCode.toCanvas(qc, plantUrl, { margin: 1, width: qrSize * 2, errorCorrectionLevel: "M" });
+          if (cancelled) return;
+          ctx.drawImage(qc, qrX, qrY, qrSize, qrSize);
+        }
       }
 
       if (printRef.current) printRef.current.src = canvas.toDataURL("image/png");
     })();
 
     return () => { cancelled = true; };
-  }, [selected, mode, fnsku, name, seeds, origin, year, plantUrl]);
+  }, [selected, mode, fnsku, name, seeds, netWeight, weightUnit, origin, year, plantUrl]);
 
   function download() {
     const canvas = canvasRef.current;
@@ -230,9 +250,21 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
               <Field label="Label name">
                 <input value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-lg border border-sand px-3 py-2 text-sm" />
               </Field>
-              <Field label="Seeds">
-                <input type="number" min={1} value={seeds} onChange={(e) => setSeeds(Math.max(1, Number(e.target.value)))} className="w-full rounded-lg border border-sand px-3 py-2 text-sm" />
-              </Field>
+              {selected.measure === "weight" ? (
+                <Field label="Net weight">
+                  <div className="flex gap-2">
+                    <input type="number" min={0.1} step={0.1} value={netWeight} onChange={(e) => setNetWeight(Math.max(0.1, Number(e.target.value)))} className="w-full rounded-lg border border-sand px-3 py-2 text-sm" />
+                    <select value={weightUnit} onChange={(e) => setWeightUnit(e.target.value as "oz" | "g")} className="rounded-lg border border-sand px-2 py-2 text-sm">
+                      <option value="oz">oz</option>
+                      <option value="g">g</option>
+                    </select>
+                  </div>
+                </Field>
+              ) : (
+                <Field label="Seeds">
+                  <input type="number" min={1} value={seeds} onChange={(e) => setSeeds(Math.max(1, Number(e.target.value)))} className="w-full rounded-lg border border-sand px-3 py-2 text-sm" />
+                </Field>
+              )}
               <Field label="Origin">
                 <input value={origin} onChange={(e) => setOrigin(e.target.value)} className="w-full rounded-lg border border-sand px-3 py-2 text-sm" />
               </Field>
