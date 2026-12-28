@@ -11,6 +11,8 @@ import { SHIPPER_LINE } from "@/lib/site";
 const W = 696;
 const H = 306;
 const BRAND = "WAYLAND CHILES";
+// Local print agent (scripts/label-agent.py) listening on the Mac next to the printer.
+const AGENT_URL = "http://localhost:7777";
 
 type Mode = "fbm" | "amazon";
 
@@ -59,6 +61,35 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
   const printRef = useRef<HTMLImageElement>(null);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+
+  // Local print agent (scripts/label-agent.py): one-click batch printing with no cut.
+  const [qty, setQty] = useState(1);
+  const [agent, setAgent] = useState<null | boolean>(null); // null=checking, true=ready, false=absent
+  const [printing, setPrinting] = useState(false);
+  const [printMsg, setPrintMsg] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`${AGENT_URL}/health`)
+      .then((r) => r.json())
+      .then((j) => { if (live) setAgent(Boolean(j?.ok && j?.configured)); })
+      .catch(() => { if (live) setAgent(false); });
+    return () => { live = false; };
+  }, []);
+
+  function printViaAgent() {
+    const canvas = canvasRef.current;
+    if (!canvas || !selected) return;
+    setPrinting(true); setPrintMsg(null);
+    fetch(`${AGENT_URL}/print`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ png: canvas.toDataURL("image/png"), quantity: qty, cut: false }),
+    })
+      .then((r) => r.json())
+      .then((j) => setPrintMsg(j?.ok ? `Sent ${j.printed} label${j.printed === 1 ? "" : "s"} to the printer (one strip, no cut).` : `Error: ${j?.error ?? "print failed"}`))
+      .catch((e) => setPrintMsg(`Could not reach the print agent: ${e.message}`))
+      .finally(() => setPrinting(false));
+  }
 
   const selected = useMemo(() => products.find((p) => p.slug === slug) ?? null, [products, slug]);
 
@@ -303,18 +334,34 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
               <p className="mt-2 text-xs text-stone">QR → {qrUrl}</p>
             </div>
 
-            <div className="mt-5 flex flex-wrap gap-3">
-              <button onClick={() => window.print()} className="rounded-lg bg-forest px-4 py-2 text-sm font-medium text-cream hover:bg-moss">
-                Print to Brother
+            {/* Primary path: the local agent prints a batch in one click, no cut. */}
+            {agent && (
+              <div className="mt-5 flex flex-wrap items-end gap-3 rounded-lg border border-moss/40 bg-moss/5 p-3">
+                <label className="text-xs font-medium uppercase tracking-wide text-stone">
+                  Quantity
+                  <input type="number" min={1} max={1000} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(1000, Number(e.target.value))))} className="mt-1 block w-24 rounded-lg border border-sand px-2 py-1.5 text-sm" />
+                </label>
+                <button onClick={printViaAgent} disabled={printing} className="rounded-lg bg-moss px-5 py-2 text-sm font-medium text-cream transition hover:bg-moss-600 disabled:opacity-50">
+                  {printing ? "Printing…" : `Print ×${qty} to Brother`}
+                </button>
+                <span className="text-xs text-moss-600">Agent connected · prints as one strip (no cut)</span>
+              </div>
+            )}
+            {printMsg && <p className={`mt-2 text-sm ${printMsg.startsWith("Error") || printMsg.startsWith("Could not") ? "text-clay" : "text-moss-600"}`}>{printMsg}</p>}
+
+            <div className="mt-4 flex flex-wrap gap-3">
+              <button onClick={() => window.print()} className="rounded-lg border border-forest px-4 py-2 text-sm font-medium text-forest hover:bg-parchment">
+                Print via browser
               </button>
               <button onClick={download} className="rounded-lg border border-forest px-4 py-2 text-sm font-medium text-forest hover:bg-parchment">
-                Download PNG (brother_ql)
+                Download PNG
               </button>
             </div>
             <p className="mt-2 text-xs text-stone">
-              The print job is a single DK-1209 label (one page). To print a batch, set <strong>Copies</strong>
-              {" "}in the dialog (e.g. 250) and pick the QL-820NWB with the DK-1209 (29mm × 62mm) label. For USB
-              batches, download the PNG and run it through brother_ql.
+              {agent === false && (
+                <>Start the print agent for one-click batches: <code className="rounded bg-parchment px-1">python3 scripts/label-agent.py</code> (set BROTHER_QL_PRINTER first). </>
+              )}
+              Browser print is a single DK-1209 label; use the dialog&rsquo;s <strong>Copies</strong> for a batch. Pick the QL-820NWB with the DK-1209 (29mm × 62mm) label.
             </p>
           </>
         )}
