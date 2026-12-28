@@ -71,8 +71,8 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
     setName(p.canonicalName);
     setSeeds(p.seedCount && p.seedCount > 0 ? p.seedCount : 10);
     if (p.measure === "weight") {
-      // Honey ships in 16 oz jars; powders in smaller amounts. Starting points, editable.
-      setNetWeight(p.sku.startsWith("POW.") ? 2 : 16);
+      // Powders ship in 1 oz packets; honey in 16 oz jars. Editable before printing.
+      setNetWeight(p.sku.startsWith("POW.") ? 1 : 16);
       setWeightUnit("oz");
     }
   }
