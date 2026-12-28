@@ -81,6 +81,10 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
   }
 
   const plantUrl = selected ? `${siteUrl}/plant/${selected.slug}` : "";
+  const productUrl = selected ? `${siteUrl}/product/${selected.slug}` : "";
+  // Seeds link to the planting guide (replaces the planting sticker); honey/powder,
+  // which have nothing to plant, link to the product listing so buyers can reorder.
+  const qrUrl = selected ? (selected.measure === "weight" ? productUrl : plantUrl) : "";
 
   // Redraw whenever anything changes.
   useEffect(() => {
@@ -102,12 +106,12 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
       const amazon = mode === "amazon";
       const isWeight = selected.measure === "weight";
       const leftX = 30;
-      // FBM seed labels show a planting QR on the right; FBA and weight-based food items
-      // (honey, powder) drop it and use the full label width.
-      const qrSize = 150;
-      const qrX = W - qrSize - 24;
-      const qrY = Math.round((H - qrSize) / 2) + 6;
-      const maxTextW = amazon || isWeight ? W - leftX - 24 : qrX - 20 - leftX;
+      // Every retail/FBM label (seed and food) carries a QR on the right. Only the lean
+      // FBA barcode label drops it. Sized large to fill the label height.
+      const qrSize = 224;
+      const qrX = W - qrSize - 20;
+      const qrY = Math.round((H - qrSize) / 2);
+      const maxTextW = amazon ? W - leftX - 24 : qrX - 20 - leftX;
 
       // Amazon/FBA: Code 128 FNSKU barcode across the top, as large as the label allows.
       let topY = 28;
@@ -189,20 +193,18 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
         ctx.fillText(`${SHIPPER_LINE}${!isWeight && selected.lot ? ` · Lot ${selected.lot}` : ""}`, leftX, H - 18);
         ctx.fillStyle = "#000000";
 
-        // Planting QR, seeds only (a honey jar has nothing to plant).
-        if (!isWeight) {
-          const qc = document.createElement("canvas");
-          await QRCode.toCanvas(qc, plantUrl, { margin: 1, width: qrSize * 2, errorCorrectionLevel: "M" });
-          if (cancelled) return;
-          ctx.drawImage(qc, qrX, qrY, qrSize, qrSize);
-        }
+        // QR: planting guide for seeds, product listing for honey/powder.
+        const qc = document.createElement("canvas");
+        await QRCode.toCanvas(qc, qrUrl, { margin: 1, width: qrSize * 2, errorCorrectionLevel: "M" });
+        if (cancelled) return;
+        ctx.drawImage(qc, qrX, qrY, qrSize, qrSize);
       }
 
       if (printRef.current) printRef.current.src = canvas.toDataURL("image/png");
     })();
 
     return () => { cancelled = true; };
-  }, [selected, mode, fnsku, name, seeds, netWeight, weightUnit, origin, year, plantUrl]);
+  }, [selected, mode, fnsku, name, seeds, netWeight, weightUnit, origin, year, qrUrl]);
 
   function download() {
     const canvas = canvasRef.current;
@@ -298,7 +300,7 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
                 className="rounded-md border border-sand shadow-sm"
                 style={{ width: 480, height: 220 }}
               />
-              <p className="mt-2 text-xs text-stone">QR → {plantUrl}</p>
+              <p className="mt-2 text-xs text-stone">QR → {qrUrl}</p>
             </div>
 
             <div className="mt-5 flex flex-wrap gap-3">
