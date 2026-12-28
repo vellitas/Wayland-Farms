@@ -70,6 +70,8 @@ export default async function ProductPage({
 
   const productCats = categories.filter((c) => product.categoryIds.includes(c.id));
   const guide = resolveCropGuide(productCats.flatMap((c) => [c.slug, c.name]));
+  // Honey (category) and chile powders (POW. SKU) are food, not seed: no seed FAQs/badges.
+  const isFood = productCats.some((c) => c.name === "Honey") || product.sku.startsWith("POW.");
 
   const specs: { label: string; value: string }[] = [
     product.heat
@@ -92,10 +94,15 @@ export default async function ProductPage({
   // Data-backed FAQs (also power FAQPage schema). Only truthful brand constants and
   // facts we actually hold, no open-pollinated/save-seed claim since some varieties are F1.
   const faqs: { q: string; a: string }[] = [];
-  if (product.seedCount) faqs.push({ q: `How many seeds are in a packet of ${product.name}?`, a: `Each packet contains about ${product.seedCount} seeds in a resealable packet with planting guidance.` });
-  faqs.push({ q: "Are these seeds untreated and non-GMO?", a: "Yes. Every variety we sell is untreated and non-GMO, grown and shipped in the USA by our family farm in Florida." });
-  if (product.daysToMaturity) faqs.push({ q: `How long until ${product.name} is ready to harvest?`, a: `Expect roughly ${product.daysToMaturity} days to maturity from transplant, depending on your climate and growing conditions.` });
-  if (guide?.startIndoors) faqs.push({ q: `When should I start ${product.name} seeds?`, a: `${guide.startIndoors}. Always check your local last-frost date and USDA zone.` });
+  if (isFood) {
+    // Food items (honey, chile powder): no seed/planting questions.
+    faqs.push({ q: `Where does ${product.name} ship from?`, a: "Everything ships from our small family farm in Florida, in the USA." });
+  } else {
+    if (product.seedCount) faqs.push({ q: `How many seeds are in a packet of ${product.name}?`, a: `Each packet contains about ${product.seedCount} seeds in a resealable packet with planting guidance.` });
+    faqs.push({ q: "Are these seeds untreated and non-GMO?", a: "Yes. Every variety we sell is untreated and non-GMO, grown and shipped in the USA by our family farm in Florida." });
+    if (product.daysToMaturity) faqs.push({ q: `How long until ${product.name} is ready to harvest?`, a: `Expect roughly ${product.daysToMaturity} days to maturity from transplant, depending on your climate and growing conditions.` });
+    if (guide?.startIndoors) faqs.push({ q: `When should I start ${product.name} seeds?`, a: `${guide.startIndoors}. Always check your local last-frost date and USDA zone.` });
+  }
 
   const productLd = {
     "@type": "Product",
@@ -185,9 +192,9 @@ export default async function ProductPage({
             {product.inStock ? "In stock · ships in season" : "Currently sold out"}
           </p>
 
-          {/* Trust signals (brand constants) */}
+          {/* Trust signals (brand constants), seed terms for seed, food-appropriate for food */}
           <div className="mt-3 flex flex-wrap gap-2">
-            {["Grown in the USA", "Untreated", "Non-GMO"].map((t) => (
+            {(isFood ? ["From the USA", "Small family farm"] : ["Grown in the USA", "Untreated", "Non-GMO"]).map((t) => (
               <span key={t} className="rounded-full border border-moss/30 bg-moss/5 px-2.5 py-1 text-xs font-medium text-moss-600">{t}</span>
             ))}
           </div>

@@ -3,26 +3,27 @@
 label-agent.py - a tiny local print agent for the Wayland Chiles label studio.
 
 The admin label studio (/admin/labels) builds a label on a canvas and POSTs the PNG
-plus a quantity to this agent, which runs here on your Mac (next to the printer) and
-drives brother_ql. One click in the browser, N labels out, no print dialog, and no
-auto-cut so a batch comes off as one continuous strip instead of 250 loose pieces.
+plus a quantity to this agent, which runs here on your Mac and prints through the
+Brother driver with macOS's built-in `lp`. One click in the browser, N labels out,
+no print dialog, and no per-label cut so a batch comes off as one continuous strip
+instead of N loose pieces.
 
-Run it (leave it running in a terminal, or install as a login item):
+Nothing to install: `lp` and `python3` ship with macOS. You only need the Brother
+QL-820NWB added as a printer (you already have it as "Brother_QL_820NWB"), which also
+supports the DK-1209 (29x62mm) label that brother_ql cannot.
 
-    export BROTHER_QL_PRINTER=tcp://192.168.1.50      # ethernet (recommended); or usb://0x04f9:0x209d
+Run it (leave it running in a terminal, or add as a login item):
+
     python3 scripts/label-agent.py
 
 Options via env:
-    LABEL_AGENT_PORT     default 7777
-    BROTHER_QL_PRINTER   tcp://<printer-ip>  or  usb://<vendor>:<product>   (required)
-    BROTHER_QL_MODEL     default QL-820NWB
-    BROTHER_QL_LABEL     default 29x62  (DK-1209 die-cut)
-    LABEL_AGENT_ORIGIN   allowed browser origin, default https://waylandfarms.com
-                         (comma-separate to allow more, e.g. add http://localhost:3000)
-
-Requires brother_ql:  pipx install brother_ql   (or pip install brother_ql)
+    LABEL_AGENT_PORT       default 7777
+    LABEL_AGENT_PRINTER    CUPS queue name, default Brother_QL_820NWB
+                           (list yours with: lpstat -p)
+    LABEL_AGENT_PAGESIZE   default 29x62mm  (DK-1209; see `lpoptions -p <printer> -l`)
+    LABEL_AGENT_ORIGIN     allowed browser origin(s), comma-separated,
+                           default https://waylandfarms.com,http://localhost:3000
 """
-import base64
 import json
 import os
 import shutil
@@ -31,20 +32,25 @@ import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("LABEL_AGENT_PORT", "7777"))
-PRINTER = os.environ.get("BROTHER_QL_PRINTER", "")
-MODEL = os.environ.get("BROTHER_QL_MODEL", "QL-820NWB")
-LABEL = os.environ.get("BROTHER_QL_LABEL", "29x62")
+PRINTER = os.environ.get("LABEL_AGENT_PRINTER", "Brother_QL_820NWB")
+PAGESIZE = os.environ.get("LABEL_AGENT_PAGESIZE", "29x62mm")
 ORIGINS = [o.strip() for o in os.environ.get(
     "LABEL_AGENT_ORIGIN", "https://waylandfarms.com,http://localhost:3000").split(",") if o.strip()]
 MAX_QTY = 1000
 
+# CutMedia choices on the Brother driver: None (never), EndOfPage (after every label),
+# EndOfJob (once at the end of the whole run). Default None = never auto-cut; the batch
+# stays on the roll as one strip and you tear/cut it yourself.
+CUT_NONE = "None"
+CUT_EACH = "EndOfPage"
 
-def backend_for(target: str) -> str:
-    if target.startswith("tcp://"):
-        return "network"
-    if target.startswith("usb://"):
-        return "pyusb"
-    return ""
+
+def printer_ok() -> bool:
+    try:
+        r = subprocess.run(["lpstat", "-p", PRINTER], capture_output=True, text=True, timeout=10)
+        return r.returncode == 0
+    except Exception:
+        return False
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -77,20 +83,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.split("?")[0] == "/health":
-            return self._json(200, {"ok": True, "model": MODEL, "label": LABEL,
-                                    "printer": PRINTER or None, "configured": bool(PRINTER)})
+            return self._json(200, {"ok": True, "printer": PRINTER, "pageSize": PAGESIZE,
+                                    "configured": printer_ok()})
         return self._json(404, {"ok": False, "error": "not found"})
 
     def do_POST(self):
         if self.path.split("?")[0] != "/print":
             return self._json(404, {"ok": False, "error": "not found"})
-        if not PRINTER:
-            return self._json(400, {"ok": False, "error": "No printer configured. Set BROTHER_QL_PRINTER."})
-        backend = backend_for(PRINTER)
-        if not backend:
-            return self._json(400, {"ok": False, "error": "BROTHER_QL_PRINTER must be tcp://... or usb://..."})
-        if not shutil.which("brother_ql"):
-            return self._json(500, {"ok": False, "error": "brother_ql not installed (pipx install brother_ql)."})
+        if not shutil.which("lp"):
+            return self._json(500, {"ok": False, "error": "lp not found (macOS printing tool missing)."})
+        if not printer_ok():
+            return self._json(400, {"ok": False, "error": f"printer '{PRINTER}' not found. Set LABEL_AGENT_PRINTER (see: lpstat -p)."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
             data = json.loads(self.rfile.read(length) or b"{}")
@@ -101,6 +104,7 @@ class Handler(BaseHTTPRequestHandler):
         if "," in png_b64:  # strip a data:image/png;base64, prefix if present
             png_b64 = png_b64.split(",", 1)[1]
         try:
+            import base64
             png = base64.b64decode(png_b64)
         except Exception:
             return self._json(400, {"ok": False, "error": "png must be base64"})
@@ -112,22 +116,22 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             qty = 1
         qty = max(1, min(MAX_QTY, qty))
-        cut = bool(data.get("cut", False))  # default: NO cut, so a batch is one strip
+        # cut=False (default) -> never cut (one strip on the roll); cut=True -> cut each.
+        cut_mode = CUT_EACH if bool(data.get("cut", False)) else CUT_NONE
 
         tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
         try:
             tmp.write(png)
             tmp.close()
-            cmd = ["brother_ql", "-b", backend, "-m", MODEL, "-p", PRINTER,
-                   "print", "-l", LABEL, "--rotate", "auto"]
-            if not cut:
-                cmd.append("--no-cut")
-            cmd += [tmp.name] * qty  # repeat the image = one job, N labels
+            cmd = ["lp", "-d", PRINTER, "-n", str(qty),
+                   "-o", f"PageSize={PAGESIZE}", "-o", f"CutMedia={cut_mode}",
+                   "-o", "fit-to-page", tmp.name]
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
             if proc.returncode != 0:
-                err = (proc.stderr or proc.stdout or "brother_ql failed").strip()
+                err = (proc.stderr or proc.stdout or "lp failed").strip()
                 return self._json(502, {"ok": False, "error": err[:400]})
-            return self._json(200, {"ok": True, "printed": qty, "cut": cut})
+            return self._json(200, {"ok": True, "printed": qty, "cut": cut_mode,
+                                    "job": (proc.stdout or "").strip()})
         except subprocess.TimeoutExpired:
             return self._json(504, {"ok": False, "error": "printer timed out"})
         except Exception as e:
@@ -141,9 +145,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     print(f"Wayland label agent on http://localhost:{PORT}")
-    print(f"  printer : {PRINTER or '(not set - export BROTHER_QL_PRINTER)'}")
-    print(f"  model   : {MODEL}   label: {LABEL}   cut: off by default")
-    print(f"  origins : {', '.join(ORIGINS)}")
+    print(f"  printer  : {PRINTER}  ({'found' if printer_ok() else 'NOT FOUND - check lpstat -p'})")
+    print(f"  pageSize : {PAGESIZE}   cut: never (one strip on the roll)")
+    print(f"  origins  : {', '.join(ORIGINS)}")
     print("  Ctrl-C to stop.")
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
 

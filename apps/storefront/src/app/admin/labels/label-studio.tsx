@@ -16,6 +16,17 @@ const AGENT_URL = "http://localhost:7777";
 
 type Mode = "fbm" | "amazon";
 
+/** Set ctx.font to the largest size (from base down to min) at which `text` fits maxW. Returns the px used. */
+function fitFont(ctx: CanvasRenderingContext2D, text: string, maxW: number, basePx: number, minPx: number, font: (px: number) => string): number {
+  let px = basePx;
+  ctx.font = font(px);
+  while (px > minPx && ctx.measureText(text).width > maxW) {
+    px -= 1;
+    ctx.font = font(px);
+  }
+  return px;
+}
+
 /** Net-contents line for weight-based items, with the FDA dual US + metric declaration. */
 function netContents(value: number, unit: "oz" | "g"): string {
   if (unit === "oz") return `Net wt ${value} oz (${Math.round(value * 28.3495)} g)`;
@@ -140,9 +151,9 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
       // Every retail/FBM label (seed and food) carries a QR on the right. Only the lean
       // FBA barcode label drops it. Sized large to fill the label height.
       const qrSize = 224;
-      const qrX = W - qrSize - 20;
+      const qrX = W - qrSize - 8; // nudged toward the right edge
       const qrY = Math.round((H - qrSize) / 2);
-      const maxTextW = amazon ? W - leftX - 24 : qrX - 20 - leftX;
+      const maxTextW = amazon ? W - leftX - 24 : qrX - 22 - leftX;
 
       // Amazon/FBA: Code 128 FNSKU barcode across the top, as large as the label allows.
       let topY = 28;
@@ -180,15 +191,17 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
       lines.forEach((ln, i) => ctx.fillText(ln, leftX, titleTop + px + i * (px + 4)));
       let y = titleTop + px + (lines.length - 1) * (px + 4) + 30;
 
-      // Facts line. Seeds show a count; honey/powder show net weight (dual US + metric).
-      const bits = [isWeight ? netContents(netWeight, weightUnit) : `${seeds} seeds`];
-      if (origin.trim()) bits.push(origin.trim());
-      bits.push(`Packed for ${year}`);
-      if (selected.organic) bits.push("Organic");
-      if (amazon) bits.push("New");
-      ctx.font = "20px Georgia, serif";
-      ctx.fillText(bits.join(" · "), leftX, y);
-      y += 30;
+      // Measure line (seed count or net weight), then a details line. Both are shrunk to
+      // fit the text column so they never run under the QR on the right.
+      const measure = isWeight ? netContents(netWeight, weightUnit) : `${seeds} seeds`;
+      const mPx = fitFont(ctx, measure, maxTextW, 22, 15, (p) => `bold ${p}px Georgia, serif`);
+      ctx.fillText(measure, leftX, y);
+      y += mPx + 8;
+
+      const details = [origin.trim(), `Packed for ${year}`, selected.organic ? "Organic" : "", amazon ? "New" : ""].filter(Boolean).join(" · ");
+      const dPx = fitFont(ctx, details, maxTextW, 18, 12, (p) => `${p}px Georgia, serif`);
+      ctx.fillText(details, leftX, y);
+      y += dPx + 12;
 
       // Website on the customer-facing retail/weight labels (not the lean FBA barcode
       // label). Fills the dead vertical space and gives a destination without the QR.
@@ -218,10 +231,12 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
         }
 
         // Producer identification, pinned to the bottom. Required on the seed packet
-        // (Federal Seed Act) and on the food jar (FDA). Lot is seed-only.
-        ctx.font = "15px sans-serif";
-        ctx.fillStyle = "#555555";
-        ctx.fillText(`${SHIPPER_LINE}${!isWeight && selected.lot ? ` · Lot ${selected.lot}` : ""}`, leftX, H - 18);
+        // (Federal Seed Act) and on the food jar (FDA). Lot is seed-only. Large enough to
+        // read, and shrunk to fit the full label width if the string runs long.
+        const producer = `${SHIPPER_LINE}${!isWeight && selected.lot ? ` · Lot ${selected.lot}` : ""}`;
+        fitFont(ctx, producer, W - leftX - 24, 19, 14, (p) => `${p}px Georgia, serif`);
+        ctx.fillStyle = "#333333";
+        ctx.fillText(producer, leftX, H - 14);
         ctx.fillStyle = "#000000";
 
         // QR: planting guide for seeds, product listing for honey/powder.
