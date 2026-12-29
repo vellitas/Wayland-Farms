@@ -68,10 +68,9 @@ function fitFont(ctx: CanvasRenderingContext2D, text: string, maxW: number, base
   return px;
 }
 
-/** Net-contents line for weight-based items, with the FDA dual US + metric declaration. */
+/** Net-contents line for weight-based items (honey, powder). */
 function netContents(value: number, unit: "oz" | "g"): string {
-  if (unit === "oz") return `Net wt ${value} oz (${Math.round(value * 28.3495)} g)`;
-  return `Net wt ${value} g (${(value / 28.3495).toFixed(1)} oz)`;
+  return `Net wt ${value} ${unit}`;
 }
 
 export async function drawLabel(ctx: CanvasRenderingContext2D, deps: LabelDeps, p: LabelParams): Promise<void> {
@@ -83,13 +82,15 @@ export async function drawLabel(ctx: CanvasRenderingContext2D, deps: LabelDeps, 
 
   const amazon = p.mode === "amazon";
   const isWeight = p.measureKind === "weight";
-  const leftX = 30;
-  const qrSize = 224;
-  const qrX = W - qrSize - 8;
-  const qrY = Math.round((H - qrSize) / 2);
-  const maxTextW = amazon ? W - leftX - 24 : qrX - 22 - leftX;
+  // Tight margins all round (< 1/16"); the QR sits flush to the top and right margins.
+  const MARGIN = 10;
+  const leftX = MARGIN;
+  const qrSize = 214;
+  const qrX = W - MARGIN - qrSize;
+  const qrY = MARGIN;
+  const maxTextW = amazon ? W - leftX - MARGIN : qrX - 16 - leftX;
 
-  let topY = 28;
+  let topY = MARGIN;
   if (amazon && p.fnsku.trim()) {
     try {
       const bc = document.createElement("canvas");
@@ -109,54 +110,68 @@ export async function drawLabel(ctx: CanvasRenderingContext2D, deps: LabelDeps, 
     }
   }
 
-  // Small brand eyebrow, hero product name, tidy facts block, producer line, QR right.
+  // Hero product name, tidy facts block, producer line, QR top-right. Seed packets get a
+  // small brand eyebrow above the title; food labels (honey, powder) omit it.
   ctx.textAlign = "left";
-  ctx.font = `bold 22px ${SERIF}`;
-  ctx.fillText(BRAND, leftX, topY + 22);
+  if (!amazon && !isWeight) {
+    ctx.font = `bold 22px ${SERIF}`;
+    ctx.fillText(BRAND, leftX, topY + 20);
+    topY += 28;
+  }
 
-  const titleTop = topY + 34;
-  const { px, lines } = layoutTitle(ctx, p.name || p.canonicalName, maxTextW, amazon ? 30 : 36, 18);
+  const titleTop = topY;
+  const { px, lines } = layoutTitle(ctx, p.name || p.canonicalName, maxTextW, amazon ? 30 : 42, 18);
   ctx.font = `bold ${px}px ${SERIF}`;
   lines.forEach((ln, i) => ctx.fillText(ln, leftX, titleTop + px + i * (px + 4)));
-  let y = titleTop + px + (lines.length - 1) * (px + 4) + 30;
+  let y = titleTop + px + (lines.length - 1) * (px + 4);
 
-  const FACT = 22;
   const measure = isWeight ? netContents(p.netWeight, p.weightUnit) : `${p.seeds} seeds`;
-  fitFont(ctx, measure, maxTextW, FACT, 14, (q) => `bold ${q}px ${SERIF}`);
-  ctx.fillText(measure, leftX, y);
-  y += FACT + 6;
 
-  const details = [p.origin.trim(), `Packed for ${p.year}`, p.organic ? "Organic" : "", amazon ? "New" : ""].filter(Boolean).join(" · ");
-  fitFont(ctx, details, maxTextW, FACT, 12, (q) => `${q}px ${SERIF}`);
-  ctx.fillText(details, leftX, y);
-  y += FACT + 6;
-
-  if (!amazon) {
-    fitFont(ctx, "waylandfarms.com", maxTextW, FACT, 14, (q) => `bold ${q}px ${SERIF}`);
-    ctx.fillText("waylandfarms.com", leftX, y);
-    y += FACT + 6;
+  if (amazon) {
+    // Lean FBA scan label: a single facts line, no QR / website / producer.
+    y += 26;
+    const facts = [measure, p.origin.trim(), `Packed for ${p.year}`, p.organic ? "Organic" : "", "New"].filter(Boolean).join(" · ");
+    fitFont(ctx, facts, maxTextW, 22, 12, (q) => `${q}px ${SERIF}`);
+    ctx.fillText(facts, leftX, y);
+    return;
   }
 
-  if (!amazon) {
-    if (!isWeight) {
-      const showGerm = p.germPct != null && (p.belowStandard || p.overPound);
-      if (showGerm) {
-        if (p.belowStandard) {
-          ctx.font = `bold 34px ${SERIF}`;
-          ctx.fillText("BELOW STANDARD", leftX, y);
-          y += 34;
-        }
-        ctx.font = `18px ${SERIF}`;
-        ctx.fillText(`Germ ${p.germPct}%${p.germDate ? ` · Tested ${p.germDate}` : ""}`, leftX, y);
-      }
+  // Info block, in the P-touch order: measure + pack year, origin, (seed extras), producer.
+  const INFO = 21;
+  const info: string[] = [`${measure} · Packed for ${p.year}`];
+  if (p.origin.trim()) info.push(p.origin.trim());
+  if (!isWeight && p.organic) info.push("Organic");
+  y += 24;
+  for (const line of info) {
+    fitFont(ctx, line, maxTextW, INFO, 12, (q) => `${q}px ${SERIF}`);
+    ctx.fillText(line, leftX, y);
+    y += INFO + 5;
+  }
+  // Federal Seed Act germ block (seeds, only when below standard or > 1 lb).
+  if (!isWeight && p.germPct != null && (p.belowStandard || p.overPound)) {
+    if (p.belowStandard) {
+      ctx.font = `bold 30px ${SERIF}`;
+      ctx.fillText("BELOW STANDARD", leftX, y + 4);
+      y += 34;
     }
-
-    const producer = `${p.shipperLine}${!isWeight && p.lot ? ` · Lot ${p.lot}` : ""}`;
-    fitFont(ctx, producer, W - leftX - 20, 20, 13, (q) => `${q}px ${SERIF}`);
-    ctx.fillText(producer, leftX, H - 14);
-
-    const qc = document.createElement("canvas");
-    await QRCode.toCanvas(qc, p.qrUrl, { margin: 1, width: qrSize * 2, errorCorrectionLevel: "M" });
-    ctx.drawImage(qc, qrX, qrY, qrSize, qrSize);
+    const germ = `Germ ${p.germPct}%${p.germDate ? ` · Tested ${p.germDate}` : ""}`;
+    fitFont(ctx, germ, maxTextW, INFO, 12, (q) => `${q}px ${SERIF}`);
+    ctx.fillText(germ, leftX, y);
+    y += INFO + 5;
   }
+  // Producer identification (Federal Seed Act / FDA). Lot is seed-only.
+  const producer = `${p.shipperLine}${!isWeight && p.lot ? ` · Lot ${p.lot}` : ""}`;
+  fitFont(ctx, producer, maxTextW, INFO, 12, (q) => `${q}px ${SERIF}`);
+  ctx.fillText(producer, leftX, y);
+  y += INFO + 5;
+
+  // Website, larger and bold, as the last line under the info block.
+  y += 6;
+  const webPx = fitFont(ctx, "waylandfarms.com", W - 2 * MARGIN, 28, 16, (q) => `bold ${q}px ${SERIF}`);
+  ctx.fillText("waylandfarms.com", leftX, y + webPx);
+
+  // QR top-right, flush to the top and right margins.
+  const qc = document.createElement("canvas");
+  await QRCode.toCanvas(qc, p.qrUrl, { margin: 1, width: qrSize * 2, errorCorrectionLevel: "M" });
+  ctx.drawImage(qc, qrX, qrY, qrSize, qrSize);
 }

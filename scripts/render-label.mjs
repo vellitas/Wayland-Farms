@@ -19,7 +19,7 @@ const ROOT = join(__dirname, "..");
 const LIB = join(ROOT, "apps/storefront/src/lib/label-canvas.ts");
 
 const HONEY = {
-  mode: "fbm", name: "Honey: Florida Wildflower", canonicalName: "Honey: Florida Wildflower",
+  mode: "fbm", name: "Florida Wildflower Honey", canonicalName: "Florida Wildflower Honey",
   measureKind: "weight", seeds: 10, netWeight: 16, weightUnit: "oz",
   origin: "Product of USA", year: 2027, organic: false, fnsku: "",
   qrUrl: "https://waylandfarms.com/product/florida-wildflower-honey",

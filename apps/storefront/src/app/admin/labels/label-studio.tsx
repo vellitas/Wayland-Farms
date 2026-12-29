@@ -67,7 +67,8 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
   // When a product is chosen, seed the editable fields from its record.
   function choose(p: LabelProduct) {
     setSlug(p.slug);
-    setName(p.canonicalName);
+    // Food (honey, powder) uses its plain product name; seeds use the "Crop: Variety" house form.
+    setName(p.measure === "weight" ? p.name : p.canonicalName);
     setSeeds(p.seedCount && p.seedCount > 0 ? p.seedCount : 10);
     if (p.measure === "weight") {
       // Powders ship in 1 oz packets; honey in 16 oz jars. Editable before printing.
