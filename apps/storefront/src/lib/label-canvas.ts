@@ -83,12 +83,12 @@ export async function drawLabel(ctx: CanvasRenderingContext2D, deps: LabelDeps, 
   const amazon = p.mode === "amazon";
   const isWeight = p.measureKind === "weight";
   // Tight margins all round (< 1/16"); the QR sits flush to the top and right margins.
-  const MARGIN = 10;
+  const MARGIN = 12;            // balanced top / bottom / left margin
   const leftX = MARGIN;
   const qrSize = 214;
-  const qrX = W - MARGIN - qrSize;
+  const qrX = W - 5 - qrSize;   // narrow right margin: QR sits near the right edge
   const qrY = MARGIN;
-  const maxTextW = amazon ? W - leftX - MARGIN : qrX - 16 - leftX;
+  const maxTextW = amazon ? W - leftX - MARGIN : qrX - 14 - leftX;
 
   let topY = MARGIN;
   if (amazon && p.fnsku.trim()) {
@@ -120,57 +120,56 @@ export async function drawLabel(ctx: CanvasRenderingContext2D, deps: LabelDeps, 
   }
 
   const titleTop = topY;
-  const { px, lines } = layoutTitle(ctx, p.name || p.canonicalName, maxTextW, amazon ? 30 : 42, 18);
+  const { px, lines } = layoutTitle(ctx, p.name || p.canonicalName, maxTextW, amazon ? 30 : 42, 22);
   ctx.font = `bold ${px}px ${SERIF}`;
   lines.forEach((ln, i) => ctx.fillText(ln, leftX, titleTop + px + i * (px + 4)));
-  let y = titleTop + px + (lines.length - 1) * (px + 4);
+  const titleBottom = titleTop + px + (lines.length - 1) * (px + 4);
 
   const measure = isWeight ? netContents(p.netWeight, p.weightUnit) : `${p.seeds} seeds`;
 
   if (amazon) {
     // Lean FBA scan label: a single facts line, no QR / website / producer.
-    y += 26;
     const facts = [measure, p.origin.trim(), `Packed for ${p.year}`, p.organic ? "Organic" : "", "New"].filter(Boolean).join(" · ");
-    fitFont(ctx, facts, maxTextW, 22, 12, (q) => `${q}px ${SERIF}`);
-    ctx.fillText(facts, leftX, y);
+    fitFont(ctx, facts, maxTextW, 24, 12, (q) => `${q}px ${SERIF}`);
+    ctx.fillText(facts, leftX, titleBottom + 30);
     return;
   }
 
-  // Info block, in the P-touch order: measure + pack year, origin, (seed extras), producer.
-  const INFO = 21;
+  // Info lines in the P-touch order: measure + pack year, origin, (seed extras), producer.
   const info: string[] = [`${measure} · Packed for ${p.year}`];
   if (p.origin.trim()) info.push(p.origin.trim());
   if (!isWeight && p.organic) info.push("Organic");
-  y += 24;
-  for (const line of info) {
-    fitFont(ctx, line, maxTextW, INFO, 12, (q) => `${q}px ${SERIF}`);
-    ctx.fillText(line, leftX, y);
-    y += INFO + 5;
-  }
-  // Federal Seed Act germ block (seeds, only when below standard or > 1 lb).
   if (!isWeight && p.germPct != null && (p.belowStandard || p.overPound)) {
-    if (p.belowStandard) {
-      ctx.font = `bold 30px ${SERIF}`;
-      ctx.fillText("BELOW STANDARD", leftX, y + 4);
-      y += 34;
-    }
-    const germ = `Germ ${p.germPct}%${p.germDate ? ` · Tested ${p.germDate}` : ""}`;
-    fitFont(ctx, germ, maxTextW, INFO, 12, (q) => `${q}px ${SERIF}`);
-    ctx.fillText(germ, leftX, y);
-    y += INFO + 5;
+    if (p.belowStandard) info.push("BELOW STANDARD");
+    info.push(`Germ ${p.germPct}%${p.germDate ? ` · Tested ${p.germDate}` : ""}`);
   }
-  // Producer identification (Federal Seed Act / FDA). Lot is seed-only.
-  const producer = `${p.shipperLine}${!isWeight && p.lot ? ` · Lot ${p.lot}` : ""}`;
-  fitFont(ctx, producer, maxTextW, INFO, 12, (q) => `${q}px ${SERIF}`);
-  ctx.fillText(producer, leftX, y);
-  y += INFO + 5;
+  info.push(`${p.shipperLine}${!isWeight && p.lot ? ` · Lot ${p.lot}` : ""}`);
 
-  // Website, larger and bold, as the last line under the info block.
-  y += 6;
-  const webPx = fitFont(ctx, "waylandfarms.com", W - 2 * MARGIN, 28, 16, (q) => `bold ${q}px ${SERIF}`);
-  ctx.fillText("waylandfarms.com", leftX, y + webPx);
+  // Website: bold, centered, pinned to the bottom so the bottom margin matches the top.
+  const webPx = fitFont(ctx, "waylandfarms.com", W - 2 * MARGIN, 34, 18, (q) => `bold ${q}px ${SERIF}`);
+  const webBaseline = H - MARGIN;
+  const qrBottom = qrY + qrSize;
 
-  // QR top-right, flush to the top and right margins.
+  // Distribute the info lines evenly between the title and the website to fill the label.
+  const spanTop = titleBottom + 12;
+  const spanBottom = webBaseline - webPx - 16;
+  const step = (spanBottom - spanTop) / info.length;
+  info.forEach((line, i) => {
+    const baseline = spanTop + step * (i + 0.85);
+    // A line sitting below the QR can use the full width; otherwise stay left of the QR.
+    const lineMaxW = baseline - 26 > qrBottom ? W - leftX - MARGIN : maxTextW;
+    const big = line === "BELOW STANDARD";
+    fitFont(ctx, line, lineMaxW, big ? 32 : 27, 13, (q) => `${big ? "bold " : ""}${q}px ${SERIF}`);
+    ctx.fillText(line, leftX, baseline);
+  });
+
+  // Centered website along the bottom.
+  ctx.textAlign = "center";
+  ctx.font = `bold ${webPx}px ${SERIF}`;
+  ctx.fillText("waylandfarms.com", W / 2, webBaseline);
+  ctx.textAlign = "left";
+
+  // QR top-right, flush to the top and (narrow) right margins.
   const qc = document.createElement("canvas");
   await QRCode.toCanvas(qc, p.qrUrl, { margin: 1, width: qrSize * 2, errorCorrectionLevel: "M" });
   ctx.drawImage(qc, qrX, qrY, qrSize, qrSize);
