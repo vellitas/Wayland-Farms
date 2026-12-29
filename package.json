@@ -18,8 +18,10 @@
     "ecwid:import": "pnpm --filter @wayland/db ecwid:import"
   },
   "devDependencies": {
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
     "turbo": "^2.3.3",
-    "typescript": "^5.7.2",
-    "@types/node": "^22.10.2"
+    "typescript": "^5.7.2"
   }
 }

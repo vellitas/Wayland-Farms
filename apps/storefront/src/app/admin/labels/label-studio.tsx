@@ -4,60 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { LabelProduct } from "@/lib/planting";
 import { SHIPPER_LINE } from "@/lib/site";
+import { W, H, drawLabel, type LabelParams } from "@/lib/label-canvas";
 
-// DK-1209 (29 x 62 mm) printable area in brother_ql's exact dots at 300 dpi: 306 x 696.
-// We draw landscape (long edge = width) and let brother_ql rotate it onto the label,
-// so the exported PNG maps 1:1 to the printable area with no scaling or distortion.
-const W = 696;
-const H = 306;
-const BRAND = "WAYLAND CHILES";
 // Local print agent (scripts/label-agent.py) listening on the Mac next to the printer.
 const AGENT_URL = "http://localhost:7777";
-// Match the Brother P-touch product labels (Century Schoolbook), fall back gracefully.
-const SERIF = "'Century Schoolbook', Georgia, 'Times New Roman', serif";
 
 type Mode = "fbm" | "amazon";
-
-/** Set ctx.font to the largest size (from base down to min) at which `text` fits maxW. Returns the px used. */
-function fitFont(ctx: CanvasRenderingContext2D, text: string, maxW: number, basePx: number, minPx: number, font: (px: number) => string): number {
-  let px = basePx;
-  ctx.font = font(px);
-  while (px > minPx && ctx.measureText(text).width > maxW) {
-    px -= 1;
-    ctx.font = font(px);
-  }
-  return px;
-}
-
-/** Net-contents line for weight-based items, with the FDA dual US + metric declaration. */
-function netContents(value: number, unit: "oz" | "g"): string {
-  if (unit === "oz") return `Net wt ${value} oz (${Math.round(value * 28.3495)} g)`;
-  return `Net wt ${value} g (${(value / 28.3495).toFixed(1)} oz)`;
-}
-
-/** Lay a title into at most two lines, shrinking the font until it fits. */
-function layoutTitle(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxPx: number, minPx: number) {
-  for (let px = maxPx; px >= minPx; px--) {
-    ctx.font = `bold ${px}px Georgia, 'Times New Roman', serif`;
-    const words = text.split(/\s+/).filter(Boolean);
-    const lines: string[] = [];
-    let cur = "";
-    let overflow = false;
-    for (const w of words) {
-      const t = cur ? `${cur} ${w}` : w;
-      if (ctx.measureText(t).width <= maxWidth) cur = t;
-      else {
-        if (cur) lines.push(cur);
-        cur = w;
-        if (ctx.measureText(w).width > maxWidth) overflow = true;
-      }
-    }
-    if (cur) lines.push(cur);
-    if (!overflow && lines.length <= 2) return { px, lines };
-  }
-  ctx.font = `bold ${minPx}px Georgia, serif`;
-  return { px: minPx, lines: [text] };
-}
 
 export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; siteUrl: string }) {
   const [query, setQuery] = useState("");
@@ -141,111 +93,15 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
     (async () => {
       const [{ default: QRCode }, bwip] = await Promise.all([import("qrcode"), import("bwip-js")]);
       if (cancelled) return;
-
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = "#000000";
-      ctx.textBaseline = "alphabetic";
-
-      const amazon = mode === "amazon";
-      const isWeight = selected.measure === "weight";
-      const leftX = 30;
-      // Every retail/FBM label (seed and food) carries a QR on the right. Only the lean
-      // FBA barcode label drops it. Sized large to fill the label height.
-      const qrSize = 224;
-      const qrX = W - qrSize - 8; // nudged toward the right edge
-      const qrY = Math.round((H - qrSize) / 2);
-      const maxTextW = amazon ? W - leftX - 24 : qrX - 22 - leftX;
-
-      // Amazon/FBA: Code 128 FNSKU barcode across the top, as large as the label allows.
-      let topY = 28;
-      if (amazon && fnsku.trim()) {
-        try {
-          const bc = document.createElement("canvas");
-          bwip.default.toCanvas(bc, {
-            bcid: "code128", text: fnsku.trim().toUpperCase(), scale: 3, height: 16, includetext: false, backgroundcolor: "FFFFFF",
-          });
-          const bw = Math.min(W - 80, bc.width);
-          const bh = 96;
-          ctx.drawImage(bc, (W - bw) / 2, 10, bw, bh);
-          ctx.font = "22px 'Courier New', monospace";
-          ctx.textAlign = "center";
-          ctx.fillText(fnsku.trim().toUpperCase(), W / 2, 10 + bh + 22);
-          topY = 10 + bh + 42;
-        } catch {
-          ctx.font = "16px sans-serif";
-          ctx.textAlign = "center";
-          ctx.fillText("invalid barcode text", W / 2, 40);
-          topY = 60;
-        }
-      }
-
-      // Mirrors the Brother P-touch design: a small brand eyebrow, the product name as the
-      // hero, a tidy facts block (measure / origin + pack year / website), the producer
-      // line along the bottom, and the QR on the right.
-      ctx.textAlign = "left";
-      ctx.font = `bold 22px ${SERIF}`;
-      ctx.fillText(BRAND, leftX, topY + 22);
-
-      // Product name (editable), up to two lines.
-      const titleTop = topY + 34;
-      const { px, lines } = layoutTitle(ctx, name || selected.canonicalName, maxTextW, amazon ? 30 : 36, 18);
-      ctx.font = `bold ${px}px ${SERIF}`;
-      lines.forEach((ln, i) => ctx.fillText(ln, leftX, titleTop + px + i * (px + 4)));
-      let y = titleTop + px + (lines.length - 1) * (px + 4) + 30;
-
-      // Facts block: uniform size, each line shrunk to fit left of the QR (no overlap).
-      // Measure + website are bold, the origin/year line is regular, like the P-touch label.
-      const FACT = 22;
-      const measure = isWeight ? netContents(netWeight, weightUnit) : `${seeds} seeds`;
-      fitFont(ctx, measure, maxTextW, FACT, 14, (p) => `bold ${p}px ${SERIF}`);
-      ctx.fillText(measure, leftX, y);
-      y += FACT + 6;
-
-      const details = [origin.trim(), `Packed for ${year}`, selected.organic ? "Organic" : "", amazon ? "New" : ""].filter(Boolean).join(" · ");
-      fitFont(ctx, details, maxTextW, FACT, 12, (p) => `${p}px ${SERIF}`);
-      ctx.fillText(details, leftX, y);
-      y += FACT + 6;
-
-      if (!amazon) {
-        fitFont(ctx, "waylandfarms.com", maxTextW, FACT, 14, (p) => `bold ${p}px ${SERIF}`);
-        ctx.fillText("waylandfarms.com", leftX, y);
-        y += FACT + 6;
-      }
-
-      // The FBA scan label stays lean (barcode + FNSKU + title + facts incl. condition).
-      // The retail/FBM label carries the full Federal Seed Act block: germ-when-required,
-      // shipper identification, and the planting QR.
-      if (!amazon) {
-        // Seed-specific: Federal Seed Act germ block (only when below standard or >1 lb)
-        // and the planting QR. Weight-based food items (honey, powder) carry neither.
-        if (!isWeight) {
-          const showGerm = selected.germPct != null && (selected.belowStandard || selected.overPound);
-          if (showGerm) {
-            if (selected.belowStandard) {
-              ctx.font = `bold 34px ${SERIF}`; // >= 8 pt at 300 dpi, conspicuous per 7 CFR 201.31
-              ctx.fillText("BELOW STANDARD", leftX, y);
-              y += 34;
-            }
-            ctx.font = `18px ${SERIF}`;
-            ctx.fillText(`Germ ${selected.germPct}%${selected.germDate ? ` · Tested ${selected.germDate}` : ""}`, leftX, y);
-          }
-        }
-
-        // Producer identification along the bottom (full width, below the QR). Required on
-        // the seed packet (Federal Seed Act) and the food jar (FDA). Lot is seed-only.
-        // Black and readable, matching the P-touch label. Shrinks to fit if it runs long.
-        const producer = `${SHIPPER_LINE}${!isWeight && selected.lot ? ` · Lot ${selected.lot}` : ""}`;
-        fitFont(ctx, producer, W - leftX - 20, 20, 13, (p) => `${p}px ${SERIF}`);
-        ctx.fillText(producer, leftX, H - 14);
-
-        // QR: planting guide for seeds, product listing for honey/powder.
-        const qc = document.createElement("canvas");
-        await QRCode.toCanvas(qc, qrUrl, { margin: 1, width: qrSize * 2, errorCorrectionLevel: "M" });
-        if (cancelled) return;
-        ctx.drawImage(qc, qrX, qrY, qrSize, qrSize);
-      }
-
+      const params: LabelParams = {
+        mode, name, canonicalName: selected.canonicalName,
+        measureKind: selected.measure, seeds, netWeight, weightUnit,
+        origin, year, organic: selected.organic, fnsku, qrUrl, shipperLine: SHIPPER_LINE,
+        germPct: selected.germPct, germDate: selected.germDate, lot: selected.lot,
+        belowStandard: selected.belowStandard, overPound: selected.overPound,
+      };
+      await drawLabel(ctx, { QRCode, bwip: bwip as unknown as { default: { toCanvas: (c: HTMLCanvasElement, o: Record<string, unknown>) => void } } }, params);
+      if (cancelled) return;
       if (printRef.current) printRef.current.src = canvas.toDataURL("image/png");
     })();
 
