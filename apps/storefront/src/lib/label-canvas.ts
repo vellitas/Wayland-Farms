@@ -145,10 +145,11 @@ export async function drawLabel(ctx: CanvasRenderingContext2D, deps: LabelDeps, 
   }
   info.push(`${p.shipperLine}${!isWeight && p.lot ? ` · Lot ${p.lot}` : ""}`);
 
-  // Website: bold, centered, along the bottom. Lift the baseline by the descender height
-  // (the tail of the "y") plus a little, so the last printable row is never clipped.
-  const webPx = fitFont(ctx, "waylandfarms.com", W - 2 * MARGIN, 34, 18, (q) => `bold ${q}px ${SERIF}`);
-  const webBaseline = H - MARGIN - Math.round(webPx * 0.32);
+  // Website: bold, centered, along the bottom. The DK-1209 trims a few mm at the trailing
+  // edge, so keep a real bottom margin (~26px) below the text, not just the descender.
+  const webPx = fitFont(ctx, "waylandfarms.com", W - 2 * MARGIN, 32, 18, (q) => `bold ${q}px ${SERIF}`);
+  const BOTTOM_SAFE = 26;
+  const webBaseline = H - BOTTOM_SAFE - Math.round(webPx * 0.22);
   const qrBottom = qrY + qrSize;
 
   // Distribute the info lines evenly between the title and the website to fill the label.
