@@ -13,6 +13,8 @@ const H = 306;
 const BRAND = "WAYLAND CHILES";
 // Local print agent (scripts/label-agent.py) listening on the Mac next to the printer.
 const AGENT_URL = "http://localhost:7777";
+// Match the Brother P-touch product labels (Century Schoolbook), fall back gracefully.
+const SERIF = "'Century Schoolbook', Georgia, 'Times New Roman', serif";
 
 type Mode = "fbm" | "amazon";
 
@@ -178,37 +180,37 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
         }
       }
 
-      // Top-down flow (brand, variety, facts, optional germ), with the required shipper
-      // line pinned to the bottom edge. Tuned for the DK-1209's 306 px printable height.
+      // Mirrors the Brother P-touch design: a small brand eyebrow, the product name as the
+      // hero, a tidy facts block (measure / origin + pack year / website), the producer
+      // line along the bottom, and the QR on the right.
       ctx.textAlign = "left";
-      ctx.font = "bold 22px Georgia, serif";
+      ctx.font = `bold 22px ${SERIF}`;
       ctx.fillText(BRAND, leftX, topY + 22);
 
-      // Variety name (editable), up to two lines.
+      // Product name (editable), up to two lines.
       const titleTop = topY + 34;
       const { px, lines } = layoutTitle(ctx, name || selected.canonicalName, maxTextW, amazon ? 30 : 36, 18);
-      ctx.font = `bold ${px}px Georgia, 'Times New Roman', serif`;
+      ctx.font = `bold ${px}px ${SERIF}`;
       lines.forEach((ln, i) => ctx.fillText(ln, leftX, titleTop + px + i * (px + 4)));
       let y = titleTop + px + (lines.length - 1) * (px + 4) + 30;
 
-      // Measure line (seed count or net weight), then a details line. Both are shrunk to
-      // fit the text column so they never run under the QR on the right.
+      // Facts block: uniform size, each line shrunk to fit left of the QR (no overlap).
+      // Measure + website are bold, the origin/year line is regular, like the P-touch label.
+      const FACT = 22;
       const measure = isWeight ? netContents(netWeight, weightUnit) : `${seeds} seeds`;
-      const mPx = fitFont(ctx, measure, maxTextW, 22, 15, (p) => `bold ${p}px Georgia, serif`);
+      fitFont(ctx, measure, maxTextW, FACT, 14, (p) => `bold ${p}px ${SERIF}`);
       ctx.fillText(measure, leftX, y);
-      y += mPx + 8;
+      y += FACT + 6;
 
       const details = [origin.trim(), `Packed for ${year}`, selected.organic ? "Organic" : "", amazon ? "New" : ""].filter(Boolean).join(" · ");
-      const dPx = fitFont(ctx, details, maxTextW, 18, 12, (p) => `${p}px Georgia, serif`);
+      fitFont(ctx, details, maxTextW, FACT, 12, (p) => `${p}px ${SERIF}`);
       ctx.fillText(details, leftX, y);
-      y += dPx + 12;
+      y += FACT + 6;
 
-      // Website on the customer-facing retail/weight labels (not the lean FBA barcode
-      // label). Fills the dead vertical space and gives a destination without the QR.
       if (!amazon) {
-        ctx.font = "bold 23px Georgia, serif";
+        fitFont(ctx, "waylandfarms.com", maxTextW, FACT, 14, (p) => `bold ${p}px ${SERIF}`);
         ctx.fillText("waylandfarms.com", leftX, y);
-        y += 30;
+        y += FACT + 6;
       }
 
       // The FBA scan label stays lean (barcode + FNSKU + title + facts incl. condition).
@@ -221,23 +223,21 @@ export function LabelStudio({ products, siteUrl }: { products: LabelProduct[]; s
           const showGerm = selected.germPct != null && (selected.belowStandard || selected.overPound);
           if (showGerm) {
             if (selected.belowStandard) {
-              ctx.font = "bold 34px Georgia, serif"; // >= 8 pt at 300 dpi, conspicuous per 7 CFR 201.31
+              ctx.font = `bold 34px ${SERIF}`; // >= 8 pt at 300 dpi, conspicuous per 7 CFR 201.31
               ctx.fillText("BELOW STANDARD", leftX, y);
               y += 34;
             }
-            ctx.font = "18px Georgia, serif";
+            ctx.font = `18px ${SERIF}`;
             ctx.fillText(`Germ ${selected.germPct}%${selected.germDate ? ` · Tested ${selected.germDate}` : ""}`, leftX, y);
           }
         }
 
-        // Producer identification, pinned to the bottom. Required on the seed packet
-        // (Federal Seed Act) and on the food jar (FDA). Lot is seed-only. Large enough to
-        // read, and shrunk to fit the full label width if the string runs long.
+        // Producer identification along the bottom (full width, below the QR). Required on
+        // the seed packet (Federal Seed Act) and the food jar (FDA). Lot is seed-only.
+        // Black and readable, matching the P-touch label. Shrinks to fit if it runs long.
         const producer = `${SHIPPER_LINE}${!isWeight && selected.lot ? ` · Lot ${selected.lot}` : ""}`;
-        fitFont(ctx, producer, W - leftX - 24, 19, 14, (p) => `${p}px Georgia, serif`);
-        ctx.fillStyle = "#333333";
+        fitFont(ctx, producer, W - leftX - 20, 20, 13, (p) => `${p}px ${SERIF}`);
         ctx.fillText(producer, leftX, H - 14);
-        ctx.fillStyle = "#000000";
 
         // QR: planting guide for seeds, product listing for honey/powder.
         const qc = document.createElement("canvas");
