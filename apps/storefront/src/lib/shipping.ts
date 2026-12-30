@@ -66,7 +66,15 @@ export function composeShippingOptions(
   if (subtotalCents < TRACKED_REQUIRED_OVER_CENTS && contentGrams <= FIRST_CLASS_MAX_GRAMS) {
     out.push(FIRST_CLASS);
   }
-  out.push(...liveRates.slice(0, 3));
+  if (liveRates.length > 0) {
+    out.push(...liveRates.slice(0, 3));
+  } else {
+    // No live carrier rates (the customer skipped the optional ZIP, or EasyPost is
+    // unavailable): always offer the flat tracked option so tracked shipping is
+    // selectable regardless. Without this, a light low-value order showed ONLY the
+    // untracked First-Class tier.
+    out.push(TRACKED);
+  }
   if (out.length === 0) out.push(...shippingTiersFor(subtotalCents));
 
   const seen = new Set<string>();
