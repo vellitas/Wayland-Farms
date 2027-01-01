@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { db, and, asc, eq, inArray, isNull, schema, sql } from "@wayland/db";
 import { createClient, isAllowedAdmin } from "@/lib/supabase/server";
 import { logAudit } from "@/lib/audit";
-import { listServices, buyLabelForService, refundLabel, type ServiceRate } from "@/lib/easypost";
+import { listServices, buyLabelForService, refundLabel, type ServiceRate, type ToAddress } from "@/lib/easypost";
 import { toParcelOunces } from "@/lib/shipping";
 import { sendBackInStock, sendShippingNotification } from "@/lib/email";
 import { SITE_URL } from "@/lib/site";
@@ -1062,4 +1062,64 @@ export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/admin/login");
+}
+
+// --- standalone (non-order) shipping --------------------------------------
+// Buy USPS postage for anything that isn't a store order (promo mail, samples,
+// returns), optionally booking the cost to Schedule F freight.
+export type ShipTo = ToAddress;
+
+export async function getShipmentRates(
+  to: ShipTo,
+  weightOz: number,
+  envelope: "Flat" | "Letter",
+): Promise<{ ok: boolean; services?: ServiceRate[]; error?: string }> {
+  await requireAdmin();
+  if (!to.street1?.trim() || !to.zip?.trim()) return { ok: false, error: "Enter at least a street address and ZIP." };
+  const r = await listServices(to, Math.max(1, weightOz || 1), envelope);
+  if ("error" in r) return { ok: false, error: r.error };
+  return { ok: true, services: r.services };
+}
+
+export async function buyShipmentLabel(
+  to: ShipTo,
+  weightOz: number,
+  service: string,
+  envelope: "Flat" | "Letter",
+  recordExpense: boolean,
+): Promise<{ ok: boolean; labelUrl?: string | null; tracking?: string; carrier?: string; service?: string; rateCents?: number; error?: string }> {
+  await requireAdmin();
+  await logAudit("buy_shipment_label", { detail: service });
+  if (!to.street1?.trim() || !to.zip?.trim()) return { ok: false, error: "Enter at least a street address and ZIP." };
+  const res = await buyLabelForService(to, Math.max(1, weightOz || 1), service, envelope);
+  if ("error" in res) return { ok: false, error: res.error };
+
+  if (recordExpense) {
+    const who = to.name?.trim() || "recipient";
+    const [po] = await db
+      .insert(schema.purchaseOrders)
+      .values({
+        vendorName: "USPS (EasyPost)",
+        status: "received",
+        placedAt: new Date(),
+        totalCents: res.rateCents,
+        source: "shipping_label",
+        trackingNumber: res.trackingCode || null,
+        notes: `Outbound postage: ${res.carrier} ${res.service} to ${who}.`,
+      })
+      .returning({ id: schema.purchaseOrders.id });
+    if (po) {
+      await db.insert(schema.purchaseOrderItems).values({
+        purchaseOrderId: po.id,
+        description: `Postage: ${res.carrier} ${res.service} to ${who}`,
+        quantity: 1,
+        unitPriceCents: res.rateCents,
+        scheduleFCategory: "freight",
+      });
+    }
+    revalidatePath("/admin/taxes");
+    revalidatePath("/admin/purchase-orders");
+  }
+
+  return { ok: true, labelUrl: res.labelUrl, tracking: res.trackingCode, carrier: res.carrier, service: res.service, rateCents: res.rateCents };
 }
